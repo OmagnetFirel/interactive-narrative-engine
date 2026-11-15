@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS user_invites (
     email VARCHAR(320) NOT NULL,
     token_hash CHAR(64) NOT NULL UNIQUE,
     created_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE, -- NULL: vale até o primeiro acesso
     used_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

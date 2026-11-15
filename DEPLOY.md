@@ -55,6 +55,10 @@ docker compose --env-file .env.production -f docker-compose.prod.yml \
   < docker/migrations/002_multiuser_auth.sql
 
 docker compose --env-file .env.production -f docker-compose.prod.yml   exec -T postgres psql -U ine_user -d ine_database   < docker/migrations/003_public_by_default.sql
+
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  exec -T postgres psql -U ine_user -d ine_database \
+  < docker/migrations/004_invites_until_first_access.sql
 ```
 
 A API também cria as estruturas ausentes ao iniciar, mas manter a migração

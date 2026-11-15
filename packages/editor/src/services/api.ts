@@ -85,6 +85,29 @@ async function refreshAccessToken(): Promise<AuthUser | null> {
     return data.user;
 }
 
+/** Resumo de projeto mostrado na árvore do administrador. */
+export interface AdminProjectSummary {
+    id: string;
+    name: string;
+    visibility: 'public' | 'private';
+    scenes: number;
+    choices: number;
+    updatedAt: string | null;
+    /** Link público do player; null quando o projeto é privado. */
+    shareUrl: string | null;
+}
+
+export interface AdminUserEntry extends AuthUser {
+    createdAt: string | null;
+    projects: AdminProjectSummary[];
+}
+
+export interface AdminUsersResponse {
+    users: AdminUserEntry[];
+    /** Projetos sem dono (criados antes das contas de usuário). */
+    orphans: AdminProjectSummary[];
+}
+
 export interface SaveProjectResult {
     message: string;
     project: InteractiveGraph;
@@ -125,7 +148,7 @@ export const api = {
         return response.json();
     },
 
-    async createInvite(email: string): Promise<{ token: string; url: string; expiresAt: string }> {
+    async createInvite(email: string): Promise<{ token: string; url: string; expiresAt: string | null }> {
         const response = await fetchWithAuth(`${API_URL}/api/auth/invites`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -135,7 +158,7 @@ export const api = {
         return response.json();
     },
 
-    async getInvite(token: string): Promise<{ email: string; expiresAt: string }> {
+    async getInvite(token: string): Promise<{ email: string; expiresAt: string | null }> {
         const response = await fetch(`${API_URL}/api/auth/invites/${encodeURIComponent(token)}`);
         if (!response.ok) throw new Error(await parseError(response));
         return response.json();
@@ -173,6 +196,12 @@ export const api = {
 
     async getProject(id: string): Promise<InteractiveGraph> {
         const response = await fetchWithAuth(`${API_URL}/api/projects/${encodeURIComponent(id)}`);
+        if (!response.ok) throw new Error(await parseError(response));
+        return response.json();
+    },
+
+    async getAdminUsers(): Promise<AdminUsersResponse> {
+        const response = await fetchWithAuth(`${API_URL}/api/admin/users`);
         if (!response.ok) throw new Error(await parseError(response));
         return response.json();
     },
