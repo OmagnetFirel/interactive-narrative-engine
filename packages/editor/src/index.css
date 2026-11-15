@@ -254,6 +254,41 @@
   border: 2px solid #ffffff;
   box-shadow: 0 0 0 1px #e7d8ca;
 }
+/* Botão "+" abaixo da cena: cria uma cena já ligada a ela */
+.scene-add-child {
+  position: absolute;
+  left: 50%;
+  bottom: -34px;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid #e7d8ca;
+  background: #ffffff;
+  color: #b87333;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.15s;
+}
+.react-flow__node:hover .scene-add-child,
+.react-flow__node.selected .scene-add-child,
+.scene-add-child:focus-visible {
+  opacity: 1;
+}
+.scene-add-child:hover {
+  background: #b87333;
+  border-color: #b87333;
+  color: #ffffff;
+  transform: translateX(-50%) scale(1.1);
+}
+.scene-add-child:focus-visible {
+  outline: 2px solid #d64a45;
+  outline-offset: 2px;
+}
+
 .react-flow__node.selected .react-flow__handle {
   background: #d64a45;
   box-shadow: 0 0 0 1px #d64a45;

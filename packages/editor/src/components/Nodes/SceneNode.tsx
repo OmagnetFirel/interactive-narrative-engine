@@ -1,7 +1,8 @@
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react';
 import type { SceneNodeData } from '@ine/shared';
 import { VideoPreview } from '../VideoPreview/VideoPreview';
-import { IconArrowsSplit2, IconFlag, IconPlayerPlay, IconVideoOff } from '@tabler/icons-react';
+import { IconArrowsSplit2, IconFlag, IconPlayerPlay, IconPlus, IconVideoOff } from '@tabler/icons-react';
+import { useSceneActions } from './sceneActions';
 
 /**
  * Nó único do editor: a cena. Os selos Início / Bifurcação / Final são
@@ -11,6 +12,7 @@ export function SceneNode({ id, data, selected }: NodeProps) {
   const scene = data as unknown as SceneNodeData;
   const incoming = useNodeConnections({ handleType: 'target' });
   const outgoing = useNodeConnections({ handleType: 'source' });
+  const { addChildScene } = useSceneActions();
 
   const isStart = incoming.length === 0;
   const isBranch = outgoing.length > 1;
@@ -18,7 +20,7 @@ export function SceneNode({ id, data, selected }: NodeProps) {
 
   return (
     <div
-      className={`rounded-xl p-3 w-[220px] transition-all duration-200 bg-surface border ${
+      className={`relative rounded-xl p-3 w-[220px] transition-all duration-200 bg-surface border ${
         selected ? 'border-danger shadow-node-selected' : 'border-border shadow-node'
       }`}
     >
@@ -42,6 +44,19 @@ export function SceneNode({ id, data, selected }: NodeProps) {
       )}
 
       <Handle type="source" position={Position.Bottom} />
+
+      <button
+        type="button"
+        className="scene-add-child nodrag nopan"
+        title="Adicionar uma cena ligada a esta"
+        aria-label={`Adicionar uma cena depois de "${scene.label}"`}
+        onClick={(event) => {
+          event.stopPropagation();
+          addChildScene(id);
+        }}
+      >
+        <IconPlus size={14} stroke={2.5} aria-hidden="true" />
+      </button>
     </div>
   );
 }

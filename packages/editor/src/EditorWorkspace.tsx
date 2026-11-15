@@ -9,6 +9,7 @@ import {
   Background,
   MiniMap,
   type OnConnect,
+  type ReactFlowInstance,
   type Node,
   type Edge,
 } from '@xyflow/react';
@@ -17,6 +18,7 @@ import type { InteractiveGraph, GraphNode, GraphEdge, SceneNodeData, ProjectVisi
 import { canSaveGraph, getBlockingErrors, normalizeGraph, validateGraph } from '@ine/shared';
 import { api, PLAYER_URL } from './services/api';
 import { SceneNode } from './components/Nodes/SceneNode';
+import { SceneActionsContext } from './components/Nodes/sceneActions';
 import { ChoiceEdge } from './components/Edges/ChoiceEdge';
 import { Toolbar } from './components/Toolbar/Toolbar';
 import { PropertiesPanel } from './components/PropertiesPanel/PropertiesPanel';
@@ -65,6 +67,30 @@ function confirmDeleteScenes(labels: string[]): boolean {
   if (labels.length === 0) return true;
   const what = labels.length === 1 ? `a cena "${labels[0]}"` : `${labels.length} cenas`;
   return window.confirm(`Deletar ${what}? As conexões ligadas a ela também serão removidas.`);
+}
+
+// Tamanho aproximado de uma cena no canvas (a altura real só é medida depois de renderizar).
+const SCENE_WIDTH = 220;
+const SCENE_HEIGHT = 220;
+// Largura ocupada pelos painéis flutuantes de cada lado (340px + margens).
+const SIDE_PANEL_SPACE = 372;
+
+function newSceneId(): string {
+  return `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+}
+
+/** A partir de `start`, anda `step` até achar um lugar sem cena por cima. */
+function findFreeSpot(nodes: Node[], start: { x: number; y: number }, step: { x: number; y: number }) {
+  const pos = { ...start };
+  for (let i = 0; i < 30; i += 1) {
+    const taken = nodes.some(
+      (n) => Math.abs(n.position.x - pos.x) < SCENE_WIDTH && Math.abs(n.position.y - pos.y) < SCENE_HEIGHT * 0.6
+    );
+    if (!taken) break;
+    pos.x += step.x;
+    pos.y += step.y;
+  }
+  return pos;
 }
 
 /** Garante que toda conexão use o componente de escolha editável. */
@@ -233,19 +259,76 @@ export default function EditorWorkspace() {
     };
   }, [projectIdFromUrl, setNodes, setEdges]);
 
+  const rfRef = useRef<ReactFlowInstance | null>(null);
+
+  /** Insere a cena já selecionada (o painel de propriedades abre nela). */
+  const insertSelectedScene = useCallback(
+    (newNode: Node, newEdge?: Edge) => {
+      setNodes((nds) => [
+        ...nds.map((n) => (n.selected ? { ...n, selected: false } : n)),
+        { ...newNode, selected: true },
+      ]);
+      setEdges((eds) => {
+        const cleared = eds.map((e) => (e.selected ? { ...e, selected: false } : e));
+        return newEdge ? addEdge(newEdge, cleared) : cleared;
+      });
+      setSelectedNode(newNode);
+      setSelectedEdge(null);
+    },
+    [setNodes, setEdges]
+  );
+
+  // Botão "Adicionar cena": cria no centro da área visível, para o autor ver onde ela surgiu.
   const handleAddNode = useCallback(() => {
-    const newId = `${Date.now()}`;
-    const newNode: Node = {
-      id: newId,
-      type: 'video',
-      data: { label: 'Nova cena', title: 'Nova cena' },
-      position: {
-        x: Math.random() * 400 + 100,
-        y: Math.random() * 400 + 100,
-      },
-    };
-    setNodes((nds) => [...nds, newNode]);
-  }, [setNodes]);
+    const rf = rfRef.current;
+    const center = rf
+      ? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
+      : { x: 250, y: 150 };
+    const start = { x: center.x - SCENE_WIDTH / 2, y: center.y - SCENE_HEIGHT / 2 };
+    const position = findFreeSpot(rf?.getNodes() ?? nodes, start, { x: 32, y: 32 });
+    insertSelectedScene({ id: newSceneId(), type: 'video', data: { label: 'Nova cena', title: 'Nova cena' }, position });
+  }, [nodes, insertSelectedScene]);
+
+  // Botão "+" da cena: cria logo abaixo, já ligada a ela.
+  const handleAddChildScene = useCallback(
+    (parentId: string) => {
+      const rf = rfRef.current;
+      const parent = rf?.getNode(parentId) ?? nodes.find((n) => n.id === parentId);
+      if (!parent) return;
+      const parentHeight = parent.measured?.height ?? SCENE_HEIGHT;
+      const siblings = (rf?.getEdges() ?? edges).filter((e) => e.source === parentId).length;
+      const start = {
+        x: parent.position.x + siblings * (SCENE_WIDTH + 40),
+        y: parent.position.y + parentHeight + 110,
+      };
+      const position = findFreeSpot(rf?.getNodes() ?? nodes, start, { x: SCENE_WIDTH + 40, y: 0 });
+      const id = newSceneId();
+      insertSelectedScene(
+        { id, type: 'video', data: { label: 'Nova cena', title: 'Nova cena' }, position },
+        { id: `e${parentId}-${id}`, source: parentId, target: id, type: 'choice', label: '', data: { label: '' } }
+      );
+
+      // Se a nova cena ficou fora da tela (ou embaixo dos painéis laterais), leva a visão até ela.
+      if (rf) {
+        const topLeft = rf.flowToScreenPosition(position);
+        const bottomRight = rf.flowToScreenPosition({ x: position.x + SCENE_WIDTH, y: position.y + SCENE_HEIGHT });
+        const sidePanels = window.innerWidth >= 1100 ? SIDE_PANEL_SPACE : 0;
+        const offscreen =
+          topLeft.x < sidePanels ||
+          topLeft.y < 0 ||
+          bottomRight.x > window.innerWidth - sidePanels ||
+          bottomRight.y > window.innerHeight;
+        if (offscreen) {
+          rf.setCenter(position.x + SCENE_WIDTH / 2, position.y + SCENE_HEIGHT / 2, {
+            zoom: rf.getZoom(),
+            duration: 400,
+          });
+        }
+      }
+    },
+    [nodes, edges, insertSelectedScene]
+  );
+  const sceneActions = useMemo(() => ({ addChildScene: handleAddChildScene }), [handleAddChildScene]);
 
   const onConnect: OnConnect = useCallback(
     (connection) => {
@@ -415,8 +498,12 @@ export default function EditorWorkspace() {
   }
 
   return (
+    <SceneActionsContext.Provider value={sceneActions}>
     <div style={{ width: '100vw', height: '100vh' }}>
       <ReactFlow
+        onInit={(instance) => {
+          rfRef.current = instance;
+        }}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
@@ -657,5 +744,6 @@ export default function EditorWorkspace() {
 
       <TutorialModal open={tutorial.open} onClose={tutorial.close} />
     </div>
+    </SceneActionsContext.Provider>
   );
 }
