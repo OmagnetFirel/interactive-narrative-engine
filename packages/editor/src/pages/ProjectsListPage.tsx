@@ -58,6 +58,11 @@ export default function ProjectsListPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {user?.role === 'admin' && (
+              <Link to="/admin/usuarios" className="btn-secondary">
+                Usuários
+              </Link>
+            )}
             <button type="button" onClick={() => void logout()} className="btn-secondary">
               Sair
             </button>

@@ -1,8 +1,9 @@
 import type { Express, Request, Response } from 'express';
 import type { InteractiveGraph } from '@ine/shared';
 import { getBlockingErrors, normalizeGraph, validateGraph } from '@ine/shared';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/requireAdmin.js';
+import { requireAdmin, requireAuth, type AuthenticatedRequest } from '../middleware/requireAdmin.js';
 import { buildShareUrl, getProjectsRepository } from '../repositories/projectsRepo.js';
+import { listUsers } from '../services/authService.js';
 import { quotas } from '../config/runtime.js';
 
 export function registerProjectsRoutes(app: Express) {
@@ -54,7 +55,12 @@ export function registerProjectsRoutes(app: Express) {
         }
 
         try {
-            const ownerId = req.user!.sub;
+            // O administrador pode editar o projeto de outra pessoa: o dono original é mantido.
+            let ownerId = req.user!.sub;
+            if (req.user!.role === 'admin') {
+                const owned = await repo.getOwned(graph.id);
+                if (owned?.ownerId) ownerId = owned.ownerId;
+            }
             const existing = await repo.get(graph.id, ownerId);
             if (!existing && await repo.countByOwner(ownerId) >= quotas.projectsPerUser) {
                 return res.status(409).json({
@@ -79,9 +85,38 @@ export function registerProjectsRoutes(app: Express) {
         }
     });
 
+    // Admin: usuários e os projetos de cada um (com o link público, quando houver).
+    app.get('/api/admin/users', requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
+        try {
+            const [users, owned] = await Promise.all([listUsers(), repo.listAllOwned()]);
+            const summarize = ({ graph }: { graph: InteractiveGraph }) => ({
+                id: graph.id,
+                name: graph.name,
+                visibility: graph.visibility ?? 'public',
+                scenes: graph.nodes?.length ?? 0,
+                choices: graph.edges?.length ?? 0,
+                updatedAt: graph.metadata?.updatedAt ?? null,
+                shareUrl: graph.visibility !== 'private' && graph.shareToken ? buildShareUrl(graph.shareToken) : null,
+            });
+            const knownIds = new Set(users.map((u) => u.id));
+            const result = users.map((user) => ({
+                ...user,
+                projects: owned.filter((p) => p.ownerId === user.id).map(summarize),
+            }));
+            const orphans = owned.filter((p) => !p.ownerId || !knownIds.has(p.ownerId)).map(summarize);
+            res.json({ users: result, orphans });
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : 'Erro ao listar usuários';
+            console.error('❌ /api/admin/users:', msg);
+            res.status(500).json({ error: msg });
+        }
+    });
+
     app.get('/api/projects/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
         try {
-            const project = await repo.get(req.params.id, req.user!.sub);
+            const project = req.user!.role === 'admin'
+                ? (await repo.getOwned(req.params.id))?.graph ?? null
+                : await repo.get(req.params.id, req.user!.sub);
             if (!project) return res.status(404).json({ error: 'Projeto não encontrado' });
             res.json(project);
         } catch (e: unknown) {

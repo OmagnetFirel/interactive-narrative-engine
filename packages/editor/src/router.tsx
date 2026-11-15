@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './auth/AuthContext';
 import AcceptInvitePage from './pages/AcceptInvitePage';
+import AdminUsersPage from './pages/AdminUsersPage';
 
 /** Vite BASE_URL termina com `/`; React Router espera basename sem barra final (ou omitir na raiz). */
 function routerBasename(): string | undefined {
@@ -35,6 +36,7 @@ export const router = createBrowserRouter(
             { path: '/', element: <ProjectsListPage /> },
             { path: '/editor', element: <EditorWorkspace /> },
             { path: '/editor/:projectId', element: <EditorWorkspace /> },
+            { path: '/admin/usuarios', element: <AdminUsersPage /> },
           ],
         },
         { path: '*', element: <Navigate to="/" replace /> },

@@ -11,10 +11,20 @@ import { getPool } from '../db/pool.js';
  * `projects` (criada por `docker/init.sql`); caso contrário, mantém um Map
  * em memória apenas como modo de desenvolvimento rápido sem Docker.
  */
+/** Projeto junto com o dono (null em projetos antigos, anteriores às contas). */
+export interface OwnedProject {
+    graph: InteractiveGraph;
+    ownerId: string | null;
+}
+
 export interface ProjectsRepository {
     readonly mode: 'postgres' | 'memory';
     list(ownerId: string): Promise<InteractiveGraph[]>;
     get(id: string, ownerId: string): Promise<InteractiveGraph | null>;
+    /** Busca sem filtrar pelo dono (uso do administrador). */
+    getOwned(id: string): Promise<OwnedProject | null>;
+    /** Todos os projetos de todos os usuários (uso do administrador). */
+    listAllOwned(): Promise<OwnedProject[]>;
     getByShareToken(token: string): Promise<InteractiveGraph | null>;
     upsert(graph: InteractiveGraph, ownerId: string): Promise<InteractiveGraph>;
     count(): Promise<number>;
@@ -22,6 +32,7 @@ export interface ProjectsRepository {
 }
 
 interface ProjectRow {
+    owner_id?: string | null;
     id: string;
     name: string;
     description: string | null;
@@ -95,6 +106,24 @@ function createDbRepository(pool: pg.Pool): ProjectsRepository {
             );
             const row = r.rows[0];
             return row ? rowToGraph(row) : null;
+        },
+
+        async getOwned(id) {
+            const r = await pool.query<ProjectRow>(
+                `SELECT id, name, description, graph, metadata, visibility, share_token, owner_id, created_at, updated_at
+                 FROM projects WHERE id = $1`,
+                [id]
+            );
+            const row = r.rows[0];
+            return row ? { graph: rowToGraph(row), ownerId: row.owner_id ?? null } : null;
+        },
+
+        async listAllOwned() {
+            const r = await pool.query<ProjectRow>(
+                `SELECT id, name, description, graph, metadata, visibility, share_token, owner_id, created_at, updated_at
+                 FROM projects ORDER BY updated_at DESC`
+            );
+            return r.rows.map((row) => ({ graph: rowToGraph(row), ownerId: row.owner_id ?? null }));
         },
 
         async getByShareToken(token) {
@@ -173,6 +202,17 @@ function createMemoryRepository(): ProjectsRepository {
         async get(id, ownerId) {
             const value = store.get(id);
             return value?.ownerId === ownerId ? value.graph : null;
+        },
+
+        async getOwned(id) {
+            const value = store.get(id);
+            return value ? { graph: value.graph, ownerId: value.ownerId } : null;
+        },
+
+        async listAllOwned() {
+            return Array.from(store.values())
+                .map((v) => ({ graph: v.graph, ownerId: v.ownerId }))
+                .sort((a, b) => (b.graph.metadata?.updatedAt ?? '').localeCompare(a.graph.metadata?.updatedAt ?? ''));
         },
 
         async getByShareToken(token) {

@@ -12,7 +12,12 @@ export interface AuthUser { id: string; email: string; name: string; role: UserR
 export interface AccessTokenPayload { sub: string; email: string; name: string; role: UserRole; type: 'access' }
 interface StoredUser extends AuthUser { passwordHash: string }
 interface StoredRefresh { userId: string; expiresAt: Date }
-interface StoredInvite { email: string; expiresAt: Date; usedAt: Date | null; createdBy: string }
+// expiresAt null: o convite vale até ser usado (primeiro acesso).
+interface StoredInvite { email: string; expiresAt: Date | null; usedAt: Date | null; createdBy: string }
+
+function isInviteActive(invite: StoredInvite): boolean {
+    return !invite.usedAt && (invite.expiresAt === null || invite.expiresAt > new Date());
+}
 
 const memory = {
     users: new Map<string, StoredUser>(),
@@ -79,10 +84,11 @@ export async function initializeAuth(): Promise<void> {
                 email VARCHAR(320) NOT NULL,
                 token_hash CHAR(64) NOT NULL UNIQUE,
                 created_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                expires_at TIMESTAMPTZ NOT NULL,
+                expires_at TIMESTAMPTZ,
                 used_at TIMESTAMPTZ,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );
+            ALTER TABLE user_invites ALTER COLUMN expires_at DROP NOT NULL;
             CREATE TABLE IF NOT EXISTS refresh_tokens (
                 id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
                 user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -205,10 +211,17 @@ export async function revokeRefreshToken(token: string): Promise<void> {
     else memory.refresh.delete(tokenHash);
 }
 
-export async function createInvite(email: string, createdBy: string, expiresHours = 48): Promise<{ token: string; expiresAt: Date }> {
+/**
+ * Cria um convite de uso único. Sem `expiresHours`, ele vale até a pessoa
+ * se cadastrar; com o valor, expira nesse prazo (de 1 a 168 horas).
+ */
+export async function createInvite(email: string, createdBy: string, expiresHours?: number): Promise<{ token: string; expiresAt: Date | null }> {
     const token = randomBytes(32).toString('base64url');
     const tokenHash = digest(token);
-    const expiresAt = new Date(Date.now() + Math.min(Math.max(expiresHours, 1), 168) * 3600000);
+    const expiresAt =
+        typeof expiresHours === 'number' && Number.isFinite(expiresHours)
+            ? new Date(Date.now() + Math.min(Math.max(expiresHours, 1), 168) * 3600000)
+            : null;
     const normalized = normalizeEmail(email);
     const pool = getPool();
     if (pool) {
@@ -216,7 +229,7 @@ export async function createInvite(email: string, createdBy: string, expiresHour
             `SELECT
                 (SELECT COUNT(*) FROM users) +
                 (SELECT COUNT(DISTINCT i.email) FROM user_invites i
-                 WHERE i.used_at IS NULL AND i.expires_at > now()
+                 WHERE i.used_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > now())
                    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email)) AS total`
         );
         if (Number(capacity.rows[0]?.total ?? 0) >= quotas.authors) throw new AuthorQuotaError();
@@ -224,7 +237,7 @@ export async function createInvite(email: string, createdBy: string, expiresHour
     } else {
         const pendingEmails = new Set(
             [...memory.invites.values()]
-                .filter((invite) => !invite.usedAt && invite.expiresAt > new Date())
+                .filter(isInviteActive)
                 .map((invite) => invite.email)
         );
         const existingEmails = new Set([...memory.users.values()].map((user) => user.email));
@@ -235,18 +248,18 @@ export async function createInvite(email: string, createdBy: string, expiresHour
     return { token, expiresAt };
 }
 
-export async function getInvite(token: string): Promise<{ email: string; expiresAt: Date } | null> {
+export async function getInvite(token: string): Promise<{ email: string; expiresAt: Date | null } | null> {
     const tokenHash = digest(token);
     const pool = getPool();
     if (pool) {
-        const r = await pool.query<{ email: string; expires_at: Date }>(
-            'SELECT email, expires_at FROM user_invites WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()',
+        const r = await pool.query<{ email: string; expires_at: Date | null }>(
+            'SELECT email, expires_at FROM user_invites WHERE token_hash=$1 AND used_at IS NULL AND (expires_at IS NULL OR expires_at > now())',
             [tokenHash]
         );
         return r.rows[0] ? { email: r.rows[0].email, expiresAt: r.rows[0].expires_at } : null;
     }
     const invite = memory.invites.get(tokenHash);
-    return invite && !invite.usedAt && invite.expiresAt > new Date() ? { email: invite.email, expiresAt: invite.expiresAt } : null;
+    return invite && isInviteActive(invite) ? { email: invite.email, expiresAt: invite.expiresAt } : null;
 }
 
 export async function acceptInvite(token: string, name: string, password: string): Promise<AuthUser | null> {
@@ -265,7 +278,7 @@ export async function acceptInvite(token: string, name: string, password: string
                 throw new AuthorQuotaError();
             }
             const consumed = await client.query<{ email: string }>(
-                `UPDATE user_invites SET used_at=now() WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() RETURNING email`,
+                `UPDATE user_invites SET used_at=now() WHERE token_hash=$1 AND used_at IS NULL AND (expires_at IS NULL OR expires_at > now()) RETURNING email`,
                 [tokenHash]
             );
             if (!consumed.rows[0]) { await client.query('ROLLBACK'); return null; }
@@ -280,13 +293,25 @@ export async function acceptInvite(token: string, name: string, password: string
         } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
     }
     const stored = memory.invites.get(tokenHash);
-    if (!stored || stored.usedAt) return null;
+    if (!stored || !isInviteActive(stored)) return null;
     if ([...memory.users.values()].some((u) => u.email === stored.email)) return null;
     if (memory.users.size >= quotas.authors) throw new AuthorQuotaError();
     stored.usedAt = new Date();
     const user: StoredUser = { id: randomUUID(), email: stored.email, name: name.trim(), role: 'user', passwordHash };
     memory.users.set(user.id, user);
     return { id: user.id, email: user.email, name: user.name, role: user.role };
+}
+
+/** Lista os usuários cadastrados (uso do administrador). */
+export async function listUsers(): Promise<Array<AuthUser & { createdAt: string | null }>> {
+    const pool = getPool();
+    if (pool) {
+        const r = await pool.query<AuthUser & { created_at: Date | null }>(
+            'SELECT id, email, name, role, created_at FROM users ORDER BY created_at ASC'
+        );
+        return r.rows.map(({ created_at, ...user }) => ({ ...user, createdAt: created_at ? created_at.toISOString() : null }));
+    }
+    return [...memory.users.values()].map(({ id, email, name, role }) => ({ id, email, name, role, createdAt: null }));
 }
 
 export function isAuthConfigured(): boolean {
