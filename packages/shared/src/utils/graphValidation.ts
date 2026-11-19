@@ -5,13 +5,13 @@ import type {
     ValidationError,
     ValidationWarning
 } from '../types/graph.js';
-import { computeSceneRoles, hasBranch } from './graphRoles.js';
+import { computeSceneRoles, hasBranch, isSelfLoop } from './graphRoles.js';
 
 /** Padrão de "segundos antes do fim" em que as escolhas aparecem. */
 export const DEFAULT_CHOICE_BEFORE_END = 7;
 
 /** Erros que impedem salvar o projeto (os demais são apenas informativos). */
-const BLOCKING_ERRORS: ValidationError['type'][] = ['empty_graph', 'no_branch'];
+const BLOCKING_ERRORS: ValidationError['type'][] = ['empty_graph', 'no_branch', 'invalid_self_loop'];
 
 /**
  * Valida um grafo de narrativa interativa.
@@ -57,6 +57,26 @@ export function validateGraph(
         });
     }
 
+    // Loop na própria cena: vale só no meio da aula, como uma das opções de uma bifurcação
+    validEdges.filter(isSelfLoop).forEach(edge => {
+        const r = roles.get(edge.source)!;
+        if (r.isStart) {
+            errors.push({
+                type: 'invalid_self_loop',
+                nodeId: edge.source,
+                edgeId: edge.id,
+                message: `A cena inicial "${labelOf(edge.source)}" não pode voltar para ela mesma. Remova essa ligação.`
+            });
+        } else if (r.isEnd) {
+            errors.push({
+                type: 'invalid_self_loop',
+                nodeId: edge.source,
+                edgeId: edge.id,
+                message: `A cena "${labelOf(edge.source)}" volta para ela mesma sem levar a outra cena: o aluno ficaria preso nela. Ligue-a também a outra cena ou remova o loop.`
+            });
+        }
+    });
+
     // Cena inicial
     const startNodes = nodes.filter(n => roles.get(n.id)?.isStart);
     if (startNodes.length === 0) {
@@ -75,7 +95,7 @@ export function validateGraph(
     if (nodes.length > 1) {
         nodes.forEach(node => {
             const r = roles.get(node.id)!;
-            if (r.isStart && r.isEnd) {
+            if (r.isStart && r.isEnd && !validEdges.some(e => e.source === node.id || e.target === node.id)) {
                 errors.push({
                     type: 'orphan_node',
                     nodeId: node.id,

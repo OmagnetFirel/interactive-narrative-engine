@@ -14,9 +14,10 @@ export function SceneNode({ id, data, selected }: NodeProps) {
   const outgoing = useNodeConnections({ handleType: 'source' });
   const { addChildScene } = useSceneActions();
 
-  const isStart = incoming.length === 0;
+  // Loop (ligação para a própria cena) não define início nem final.
+  const isStart = incoming.every((c) => c.source === id);
   const isBranch = outgoing.length > 1;
-  const isEnd = outgoing.length === 0;
+  const isEnd = outgoing.every((c) => c.target === id);
 
   return (
     <div

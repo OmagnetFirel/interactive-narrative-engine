@@ -512,7 +512,10 @@ export class HlsService {
 
         // ✅ Caminho seamless: já temos sessão → append sem reload
         if (state.sessionId) {
-            const result = await apiService.appendToSession(state.sessionId, videoIds);
+            // A timeline já recebeu estes trechos (appendToTimeline roda antes);
+            // a sessão tem um vídeo por segmento da timeline.
+            const expectedCount = Math.max(0, state.virtualTimeline.length - videoIds.length);
+            const result = await apiService.appendToSession(state.sessionId, videoIds, expectedCount);
             if (result.ok) {
                 // Obs.: state.stitchedPath/virtualTimeline já foram estendidos por
                 // timelineService.appendToTimeline antes desta chamada.
@@ -747,7 +750,9 @@ export class HlsService {
                 }
             }
 
-            const allVideoIds = [...new Set([...currentVideoIds, ...videoIds])];
+            // stitchedPath já inclui os trechos novos (appendToTimeline roda antes)
+            // e pode repetir cenas (loops/ciclos), então vai inteiro, sem dedupe.
+            const allVideoIds = currentVideoIds;
 
             // Criar nova playlist expandida
             const newPlaylistUrl = await apiService.stitchVideoIds(allVideoIds);
@@ -759,7 +764,6 @@ export class HlsService {
 
             // Atualizar estado
             state.stitchedPlaylistUrl = newPlaylistUrl;
-            state.stitchedPath = [...state.stitchedPath, ...nodePath];
 
 
             // ✅ CRÍTICO: Carregar playlist expandida mantendo posição

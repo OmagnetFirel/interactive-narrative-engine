@@ -3,6 +3,7 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getBezierPath,
+  useInternalNode,
   useReactFlow,
   useStore,
   type EdgeProps,
@@ -15,9 +16,39 @@ import { IconPencil } from '@tabler/icons-react';
  * (duplo clique, Enter salva, Esc cancela). Saídas únicas seguem sem botão,
  * então não mostram rótulo.
  */
+/**
+ * Caminho de um loop (cena ligada a ela mesma): sai por baixo, contorna a
+ * cena pela direita e entra por cima, para não ficar escondido atrás dela.
+ */
+function getSelfLoopPath(
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  nodeWidth: number
+): [string, number, number] {
+  const gap = 34; // distância do contorno até a cena
+  const right = sx + nodeWidth / 2 + gap;
+  const bottom = sy + gap;
+  const top = ty - gap;
+  const r = 16; // raio das curvas
+  const path = [
+    `M ${sx} ${sy}`,
+    `Q ${sx + 18} ${bottom} ${sx + 54} ${bottom}`,
+    `L ${right - r} ${bottom}`,
+    `Q ${right} ${bottom} ${right} ${bottom - r}`,
+    `L ${right} ${top + r}`,
+    `Q ${right} ${top} ${right - r} ${top}`,
+    `L ${tx + 54} ${top}`,
+    `Q ${tx + 18} ${top} ${tx} ${ty}`,
+  ].join(' ');
+  return [path, right, (top + bottom) / 2];
+}
+
 export function ChoiceEdge({
   id,
   source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -36,14 +67,19 @@ export function ChoiceEdge({
   const [draft, setDraft] = useState(text);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const isLoop = source === target;
+  const sourceWidth = useInternalNode(source)?.measured.width ?? 220;
+
+  const [edgePath, labelX, labelY] = isLoop
+    ? getSelfLoopPath(sourceX, sourceY, targetX, targetY, sourceWidth)
+    : getBezierPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY,
+        targetPosition,
+      });
 
   useEffect(() => {
     if (editing) {

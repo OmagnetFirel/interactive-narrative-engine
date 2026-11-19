@@ -8,9 +8,12 @@ import { state } from '../core/state';
  */
 export function calculateVideoPathUntilBranch(startNode: GraphNode): GraphNode[] {
     const path: GraphNode[] = [];
+    const seen = new Set<string>();
     let currentNode: GraphNode | undefined = startNode;
 
-    while (currentNode && state.currentGraph) {
+    // `seen` evita laço infinito num ciclo sem bifurcação (A → B → A …).
+    while (currentNode && state.currentGraph && !seen.has(currentNode.id)) {
+        seen.add(currentNode.id);
         const videoUrl = (currentNode.data as { videoUrl?: string }).videoUrl;
         const hasVideo = Boolean(videoUrl?.trim());
 

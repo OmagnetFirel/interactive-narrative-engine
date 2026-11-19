@@ -25,7 +25,7 @@ function hasPlayedEnoughOfSegment(seg: { startTime: number; duration: number }, 
 
 export function findInitialNode(graph: InteractiveGraph): GraphNode | null {
     for (const node of graph.nodes) {
-        const hasIncoming = graph.edges.some(edge => edge.target === node.id);
+        const hasIncoming = graph.edges.some(edge => edge.target === node.id && edge.source !== node.id);
         if (!hasIncoming && node.type === 'video') {
             return node;
         }
@@ -279,7 +279,10 @@ async function continueStitchedPathIfNeeded(options?: { seekAfter?: boolean }): 
         return false;
     }
 
-    const existingIdx = state.virtualTimeline.findIndex(seg => seg.node.id === nextNode.id);
+    // Já anexado logo depois deste segmento? (procurar pelo id em toda a timeline
+    // falharia com cenas repetidas)
+    const queued = state.virtualTimeline[anchorIdx + 1];
+    const existingIdx = queued && queued.node.id === nextNode.id ? anchorIdx + 1 : -1;
     if (existingIdx !== -1) {
         debugLog('continue', 'Próximo nó já na timeline — seek', {
             anchorLabel: anchorSegment.node.data.label,
@@ -378,12 +381,9 @@ export function maybeFinalizeSessionNearEnd(): void {
         return;
     }
 
-    // Ainda há trecho linear não anexado à playlist
+    // Ainda há trecho linear não anexado à playlist (estamos no último segmento)
     if (outgoing.length === 1) {
-        const nextNode = state.currentGraph.nodes.find(n => n.id === outgoing[0].target);
-        if (nextNode && !state.virtualTimeline.some(seg => seg.node.id === nextNode.id)) {
-            return;
-        }
+        return;
     }
 
     state.sessionFinalizeRequested = true;
@@ -626,9 +626,10 @@ function pauseIfChoicePending(): boolean {
     let referenceEnd = dom.video.duration;
     if (state.stitchedPlaylistUrl && state.virtualTimeline.length > 0) {
         const current = state.virtualTimeline[state.currentSegmentIndex];
+        // Com cenas repetidas, o segmento certo é o atual (não a 1ª ocorrência da cena).
         const segment = current?.node.id === state.currentNode.id
             ? current
-            : state.virtualTimeline.find(seg => seg.node.id === state.currentNode!.id);
+            : state.virtualTimeline.slice(state.currentSegmentIndex).find(seg => seg.node.id === state.currentNode!.id);
         if (segment) referenceEnd = segment.startTime + segment.duration;
     }
     if (!referenceEnd || !Number.isFinite(referenceEnd)) return false;

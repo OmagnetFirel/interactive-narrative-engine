@@ -55,22 +55,16 @@ export class TimelineService {
         for (const node of nodePath) {
             const duration = Math.max((node.data as any).duration || 0, 0.25);
 
-            // Verificar se já existe na timeline
-            const alreadyExists = state.virtualTimeline.some(seg => seg.node.id === node.id);
-            if (alreadyExists) {
-                continue;
-            }
-
+            // A mesma cena pode aparecer de novo (loop "rever a explicação" ou ciclo):
+            // cada passagem é um segmento próprio da timeline.
             state.virtualTimeline.push({
                 node,
                 startTime: accumulatedTime,
                 duration,
             });
 
-            // Adicionar ao stitchedPath também
-            if (!state.stitchedPath.find(n => n.id === node.id)) {
-                state.stitchedPath.push(node);
-            }
+            // Adicionar ao stitchedPath também (na mesma ordem da timeline)
+            state.stitchedPath.push(node);
 
 
             accumulatedTime += duration;
