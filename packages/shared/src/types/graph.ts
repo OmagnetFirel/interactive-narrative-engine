@@ -86,7 +86,8 @@ export type ValidationErrorType =
     | 'orphan_node'
     | 'unreachable_node'
     | 'invalid_edge'
-    | 'no_branch';
+    | 'no_branch'
+    | 'invalid_self_loop';
 
 export type ValidationWarningType =
     | 'multiple_starts'

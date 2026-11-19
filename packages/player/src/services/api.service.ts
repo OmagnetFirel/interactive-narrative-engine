@@ -33,9 +33,10 @@ export class ApiService {
      * ✅ Anexar vídeos a uma sessão existente (seamless, sem reload no player).
      * Lança em erro de rede; retorna o status HTTP para o chamador decidir fallback.
      */
-    async appendToSession(sessionId: string, videoIds: string[]): Promise<{ ok: boolean; status: number }> {
+    /** `expectedCount`: quantos vídeos a sessão tinha antes deste append (permite repetir cenas). */
+    async appendToSession(sessionId: string, videoIds: string[], expectedCount?: number): Promise<{ ok: boolean; status: number }> {
         try {
-            await axios.post(`${API_URL}/api/sessions/${sessionId}/append`, { nodePath: videoIds, shareToken: this.shareToken });
+            await axios.post(`${API_URL}/api/sessions/${sessionId}/append`, { nodePath: videoIds, shareToken: this.shareToken, expectedCount });
             return { ok: true, status: 200 };
         } catch (error: any) {
             const status = error.response?.status ?? 0;

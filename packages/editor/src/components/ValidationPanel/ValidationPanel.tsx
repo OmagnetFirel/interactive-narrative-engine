@@ -16,6 +16,7 @@ const TITLES: Record<ValidationError['type'] | ValidationWarning['type'], string
   unreachable_node: 'Cena inalcançável',
   invalid_edge: 'Conexão inválida',
   no_branch: 'Sem bifurcação',
+  invalid_self_loop: 'Loop não permitido',
   multiple_starts: 'Mais de uma cena inicial',
   missing_video: 'Cena sem vídeo',
   missing_label: 'Escolha sem texto',

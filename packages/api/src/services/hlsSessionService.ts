@@ -282,7 +282,8 @@ export async function createSession(
 export async function appendToSession(
     sessionId: string,
     videoIds: string[],
-    baseHlsPath: string
+    baseHlsPath: string,
+    expectedCount?: number
 ): Promise<{ totalVideos: number; appended: number }> {
     const session = await getOrRestoreSession(sessionId, baseHlsPath);
     if (!session) {
@@ -291,8 +292,30 @@ export async function appendToSession(
         throw err;
     }
 
-    // Dedupe: não anexar vídeos já presentes
-    const newOnes = videoIds.filter(id => !session.videoIds.includes(id));
+    let newOnes: string[];
+    if (typeof expectedCount === 'number') {
+        // O cliente diz quantos vídeos a sessão tinha antes deste append. Assim a
+        // mesma cena pode entrar de novo (loop/ciclo) e um pedido repetido
+        // (retry) não duplica o trecho.
+        const current = session.videoIds.length;
+        const alreadyApplied =
+            current === expectedCount + videoIds.length &&
+            videoIds.every((id, i) => session.videoIds[expectedCount + i] === id);
+        if (alreadyApplied) {
+            return { totalVideos: current, appended: 0 };
+        }
+        if (current !== expectedCount) {
+            const err = new Error(
+                `Sessão fora de sincronia: esperava ${expectedCount} vídeo(s), há ${current}`
+            ) as Error & { code?: string };
+            err.code = 'SESSION_OUT_OF_SYNC';
+            throw err;
+        }
+        newOnes = [...videoIds];
+    } else {
+        // Clientes antigos: não anexar vídeos já presentes
+        newOnes = videoIds.filter(id => !session.videoIds.includes(id));
+    }
     if (newOnes.length === 0) {
         return { totalVideos: session.videoIds.length, appended: 0 };
     }

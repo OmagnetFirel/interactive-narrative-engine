@@ -9,19 +9,36 @@ interface MinimalEdge {
     target: string;
 }
 
-/** Papéis de uma cena, derivados apenas das conexões. */
+/**
+ * Papéis de uma cena, derivados apenas das conexões.
+ *
+ * Um loop (ligação da cena para ela mesma, como "rever esta parte") conta
+ * como escolha da bifurcação, mas não define início nem final: a cena
+ * continua sendo início se ninguém mais leva a ela, e final se ela não
+ * leva a nenhuma outra cena.
+ */
 export function getSceneRoles(nodeId: string, edges: MinimalEdge[]): SceneRoles {
-    let incoming = 0;
+    let incomingFromOthers = 0;
     let outgoing = 0;
+    let outgoingToOthers = 0;
     for (const edge of edges) {
-        if (edge.target === nodeId) incoming++;
-        if (edge.source === nodeId) outgoing++;
+        const isLoop = edge.source === edge.target;
+        if (edge.target === nodeId && !isLoop) incomingFromOthers++;
+        if (edge.source === nodeId) {
+            outgoing++;
+            if (!isLoop) outgoingToOthers++;
+        }
     }
     return {
-        isStart: incoming === 0,
+        isStart: incomingFromOthers === 0,
         isBranch: outgoing > 1,
-        isEnd: outgoing === 0,
+        isEnd: outgoingToOthers === 0,
     };
+}
+
+/** A ligação volta para a própria cena? */
+export function isSelfLoop(edge: MinimalEdge): boolean {
+    return edge.source === edge.target;
 }
 
 /** Papéis de todas as cenas do grafo, indexados pelo id. */

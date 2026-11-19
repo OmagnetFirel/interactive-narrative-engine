@@ -271,7 +271,8 @@ app.post('/api/sessions/:sessionId/append', async (req, res) => {
             return res.status(validation.error.status).json(validation.error.body);
         }
 
-        const result = await appendToSession(sessionId, validation.ids, baseHlsPath);
+        const expectedCount = Number.isInteger(req.body?.expectedCount) ? Number(req.body.expectedCount) : undefined;
+        const result = await appendToSession(sessionId, validation.ids, baseHlsPath, expectedCount);
 
         res.json({
             message: 'Vídeos anexados à sessão',
@@ -283,7 +284,7 @@ app.post('/api/sessions/:sessionId/append', async (req, res) => {
         if (error?.code === 'SESSION_NOT_FOUND') {
             return res.status(404).json({ error: 'Sessão não encontrada', code: error.code });
         }
-        if (error?.code === 'RESOLUTION_MISMATCH') {
+        if (error?.code === 'RESOLUTION_MISMATCH' || error?.code === 'SESSION_OUT_OF_SYNC') {
             return res.status(409).json({ error: error.message, code: error.code });
         }
         if (error?.code === 'INCOMPATIBLE_VIDEOS') {
