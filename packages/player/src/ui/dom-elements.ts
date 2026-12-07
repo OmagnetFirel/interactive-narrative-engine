@@ -13,6 +13,7 @@ export const dom = {
     backToHomeBtn: document.getElementById('back-to-home-btn')!,
 
     video: document.getElementById('video-player') as HTMLVideoElement,
+    centerPlayBtn: document.getElementById('center-play-btn')!,
 
     choicesOverlay: document.getElementById('choices-overlay')!,
     choicesTitle: document.getElementById('choices-title')!,

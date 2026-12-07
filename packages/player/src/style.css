@@ -1156,3 +1156,140 @@ body {
   width: 20px;
   height: 20px;
 }
+
+/* =====================================================================
+   CELULAR E TOQUE
+   ===================================================================== */
+
+/* Altura real da tela no celular (100vh inclui a barra de endereço) */
+body {
+  min-height: 100dvh;
+}
+
+#player-container {
+  height: 100dvh;
+}
+
+/* "Tela cheia" por CSS: usada onde a tela cheia nativa não existe (iPhone) */
+#player-container.pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 9999;
+}
+
+body.no-scroll {
+  overflow: hidden;
+}
+
+/* Áreas seguras (recorte da câmera, barra de gestos) */
+#custom-controls {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
+}
+
+#player-header {
+  padding-top: calc(20px + env(safe-area-inset-top));
+  padding-left: max(24px, env(safe-area-inset-left));
+}
+
+/* Play/pause central: só aparece em telas de toque, junto com os controles */
+.center-play-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.center-play-btn svg {
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+}
+
+@media (pointer: coarse) {
+  .center-play-btn {
+    display: flex;
+  }
+
+  #video-wrapper.chrome-visible .center-play-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Volume por software não funciona no iPhone; os números 1, 2, 3… só servem com teclado */
+  #volume-slider,
+  .choice-button .choice-key {
+    display: none;
+  }
+
+  /* Áreas de toque maiores */
+  .control-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Sem mouse, o :hover "gruda" depois do toque: controles só pela classe */
+@media (hover: none) {
+  #video-wrapper:hover #custom-controls:not(.always-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Durante a escolha, em toque ou tela baixa, os controles saem da frente */
+@media (pointer: coarse), (max-height: 500px) {
+  #video-wrapper:has(#choices-overlay:not(.hidden)) #custom-controls,
+  #video-wrapper:has(#choices-overlay:not(.hidden)) .center-play-btn {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  #choices-overlay {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Celular deitado: escolhas lado a lado e mais compactas */
+@media (max-height: 500px) and (orientation: landscape) {
+  #choices-overlay {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  }
+
+  #choices-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .choice-button {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 300px;
+    padding: 10px 16px;
+    font-size: 15px;
+  }
+
+  #choices-title.visible {
+    margin-bottom: 8px;
+    padding: 6px 14px;
+    font-size: 14px;
+  }
+}
