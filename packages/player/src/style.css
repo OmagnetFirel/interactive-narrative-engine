@@ -1293,3 +1293,100 @@ body.no-scroll {
     font-size: 14px;
   }
 }
+
+/* ----- Celular em pé: escolhas abaixo do vídeo (quando há espaço) ----- */
+#video-wrapper.choices-below #choices-overlay {
+  top: calc(var(--video-bottom, 60%) + 20px);
+  bottom: auto;
+  align-items: flex-start;
+}
+
+#video-wrapper.choices-below .choice-button {
+  width: 100%;
+}
+
+/* Dica "gire o celular" (aparece por alguns segundos no início) */
+.rotate-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--video-bottom, 65%) + 16px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(36, 23, 17, 0.88);
+  border: 1px solid rgba(217, 154, 91, 0.45);
+  color: #faf8f4;
+  font-size: 13px;
+  white-space: nowrap;
+  z-index: 55;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.rotate-hint svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-hint {
+    display: inline-flex;
+  }
+
+  .rotate-hint.visible {
+    opacity: 1;
+  }
+}
+
+/* ----- Toque: menus de qualidade e velocidade como folha que sobe de baixo ----- */
+@media (pointer: coarse) {
+  .quality-menu,
+  .speed-menu {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    margin: 0;
+    min-width: 0;
+    max-height: 70dvh;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    z-index: 300;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.55);
+  }
+
+  .quality-option,
+  .speed-option {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  /* Com um menu aberto, os controles não somem sozinhos */
+  #custom-controls:has(.quality-menu:not(.hidden)),
+  #custom-controls:has(.speed-menu:not(.hidden)) {
+    opacity: 1 !important;
+    pointer-events: all !important;
+    z-index: 300; /* acima da dica de girar e do play central */
+  }
+}
+
+/* ----- Telas estreitas: painéis (aviso, carregando, erro) com margem lateral ----- */
+@media (max-width: 600px) {
+  .panel {
+    width: calc(100% - 32px);
+    margin: 16px auto;
+    padding: 28px 22px;
+  }
+
+  .panel h2 {
+    font-size: 24px;
+  }
+}

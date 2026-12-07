@@ -3,6 +3,7 @@ import { state } from './core/state';
 import { dom } from './ui/dom-elements';
 import { apiService } from './services/api.service';
 import { setupCustomControls } from './controllers/controls.controller';
+import { setupMobileLayout } from './ui/mobile-layout.ui';
 import { findInitialNode, navigateToNode, handleTimeUpdate, handleVideoEnded, handleRestart } from './controllers/navigation.controller';
 import { resetState } from './core/state';
 import { resetProgressDisplay, startProgressLoop, stopProgressLoop } from './ui/progress.ui';
@@ -114,6 +115,7 @@ async function init() {
   dom.backToHomeBtn.addEventListener('click', handleBackToHome);
 
   setupCustomControls();
+  setupMobileLayout();
   setupChoiceShortcuts();
   startProgressLoop();
   hlsService.init();
