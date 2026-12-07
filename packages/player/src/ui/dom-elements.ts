@@ -14,6 +14,7 @@ export const dom = {
 
     video: document.getElementById('video-player') as HTMLVideoElement,
     centerPlayBtn: document.getElementById('center-play-btn')!,
+    rotateHint: document.getElementById('rotate-hint')!,
 
     choicesOverlay: document.getElementById('choices-overlay')!,
     choicesTitle: document.getElementById('choices-title')!,
