@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>BranchPlay</title>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -56,6 +56,9 @@
           </div>
 
           <video id="video-player" playsinline></video>
+
+          <!-- Toque: play/pause grande no centro (só em telas de toque) -->
+          <button id="center-play-btn" class="center-play-btn" type="button" aria-label="Reproduzir"></button>
           
           <!-- Overlay de Escolhas -->
           <div id="choices-overlay" class="hidden">

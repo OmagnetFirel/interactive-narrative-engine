@@ -33,7 +33,25 @@ function setControlLabel(btn: HTMLElement, text: string): void {
 export function setupCustomControls(): void {
     // Play/Pause
     dom.playPauseBtn.addEventListener('click', togglePlayPause);
-    dom.video.addEventListener('click', togglePlayPause);
+
+    // Toque no vídeo mostra/esconde os controles (sem pausar a aula);
+    // clique de mouse continua alternando play/pause.
+    let lastPointerType = 'mouse';
+    dom.videoWrapper.addEventListener('pointerdown', (e) => {
+        lastPointerType = e.pointerType;
+    }, { capture: true });
+    dom.video.addEventListener('click', () => {
+        if (lastPointerType === 'touch') {
+            toggleChromeByTouch();
+            return;
+        }
+        togglePlayPause();
+    });
+    dom.centerPlayBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePlayPause();
+        showControlsTemporarily();
+    });
 
     // Mute
     dom.muteBtn.addEventListener('click', toggleMute);
@@ -56,7 +74,10 @@ export function setupCustomControls(): void {
     updateFullscreenButton();
 
     // Sincronizar ícone de fullscreen ao entrar/sair (inclusive via tecla Esc/F11)
-    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement) unlockOrientation();
+        updateFullscreenButton();
+    });
 
     // ✅ NOVO: Controle de qualidade
     setupQualityControl();
@@ -75,8 +96,7 @@ export function setupCustomControls(): void {
     dom.video.addEventListener('mousemove', showPlayerChrome);
     dom.video.addEventListener('play', () => showControlsTemporarily());
     dom.video.addEventListener('pause', () => {
-        dom.customControls.classList.add('always-visible');
-        dom.playerHeader.classList.add('visible');
+        setChromeVisible(true);
         if (state.controlsTimeout) {
             clearTimeout(state.controlsTimeout);
         }
@@ -268,9 +288,12 @@ function togglePlayPause(): void {
 
 function updatePlayPauseButton(): void {
     const paused = dom.video.paused;
+    const label = paused ? 'Reproduzir' : 'Pausar';
     dom.playPauseBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
     dom.playPauseBtn.classList.toggle('is-paused', paused);
-    dom.playPauseBtn.setAttribute('aria-label', paused ? 'Reproduzir' : 'Pausar');
+    dom.playPauseBtn.setAttribute('aria-label', label);
+    dom.centerPlayBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
+    dom.centerPlayBtn.setAttribute('aria-label', label);
 }
 
 function toggleMute(): void {
@@ -292,22 +315,79 @@ function updateMuteButton(): void {
     dom.volumeSlider.value = String(dom.video.volume * 100);
 }
 
+/** Tela cheia nativa ou a "tela cheia" por CSS (iPhone não deixa o player customizado entrar na nativa). */
+function isFullscreenActive(): boolean {
+    return Boolean(document.fullscreenElement) || dom.playerContainer.classList.contains('pseudo-fullscreen');
+}
+
+function setPseudoFullscreen(on: boolean): void {
+    dom.playerContainer.classList.toggle('pseudo-fullscreen', on);
+    document.body.classList.toggle('no-scroll', on);
+    updateFullscreenButton();
+}
+
+type LockableOrientation = ScreenOrientation & { lock?: (o: string) => Promise<void> };
+
+/** No Android, a tela cheia pode girar para paisagem; onde não der, ignora. */
+function lockLandscape(): void {
+    const orientation = screen.orientation as LockableOrientation | undefined;
+    orientation?.lock?.('landscape').catch(() => { });
+}
+
+function unlockOrientation(): void {
+    try {
+        screen.orientation?.unlock?.();
+    } catch {
+        // navegador sem suporte: nada a fazer
+    }
+}
+
 function toggleFullscreen(): void {
-    if (!document.fullscreenElement) {
-        dom.playerContainer.requestFullscreen();
+    if (isFullscreenActive()) {
+        if (document.fullscreenElement) {
+            void document.exitFullscreen();
+        } else {
+            setPseudoFullscreen(false);
+        }
+        return;
+    }
+
+    const canUseNative = document.fullscreenEnabled && typeof dom.playerContainer.requestFullscreen === 'function';
+    if (canUseNative) {
+        dom.playerContainer.requestFullscreen()
+            .then(lockLandscape)
+            .catch(() => setPseudoFullscreen(true));
     } else {
-        document.exitFullscreen();
+        setPseudoFullscreen(true);
     }
 }
 
 function updateFullscreenButton(): void {
-    dom.fullscreenBtn.innerHTML = document.fullscreenElement ? ICON_FULLSCREEN_EXIT : ICON_FULLSCREEN;
-    dom.fullscreenBtn.setAttribute('aria-label', document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia');
+    const active = isFullscreenActive();
+    dom.fullscreenBtn.innerHTML = active ? ICON_FULLSCREEN_EXIT : ICON_FULLSCREEN;
+    dom.fullscreenBtn.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Tela cheia');
+}
+
+/** Mostra/esconde a barra de controles, o cabeçalho e o play central. */
+function setChromeVisible(visible: boolean): void {
+    dom.customControls.classList.toggle('always-visible', visible);
+    dom.playerHeader.classList.toggle('visible', visible);
+    dom.videoWrapper.classList.toggle('chrome-visible', visible);
+}
+
+/** Toque no vídeo: se os controles estão na tela, esconde; senão, mostra por alguns segundos. */
+function toggleChromeByTouch(): void {
+    const visible = dom.customControls.classList.contains('always-visible');
+    if (visible && !dom.video.paused) {
+        if (state.controlsTimeout) clearTimeout(state.controlsTimeout);
+        setChromeVisible(false);
+        return;
+    }
+    showControlsTemporarily();
 }
 
 function showControlsTemporarily(): void {
-    dom.customControls.classList.add('always-visible');
-    dom.playerHeader.classList.add('visible');
+    setChromeVisible(true);
 
     if (state.controlsTimeout) {
         clearTimeout(state.controlsTimeout);
@@ -315,8 +395,7 @@ function showControlsTemporarily(): void {
 
     state.controlsTimeout = window.setTimeout(() => {
         if (!dom.video.paused) {
-            dom.customControls.classList.remove('always-visible');
-            dom.playerHeader.classList.remove('visible');
+            setChromeVisible(false);
         }
     }, CONTROLS_HIDE_TIMEOUT);
 }
