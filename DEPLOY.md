@@ -5,17 +5,21 @@ e aproximadamente dez espectadores simultâneos.
 
 ## Infraestrutura
 
-- VPS Linux com 4 vCPU, 8 GB RAM e pelo menos 75 GB NVMe.
+- Servidor Linux (VPS ou máquina da instituição) com 4 vCPU, 8 GB RAM e pelo
+  menos 75 GB de disco SSD.
 - Docker Engine com o plugin Compose.
-- Domínio administrado pela Cloudflare.
-- Portas públicas: somente 80 e 443. SSH deve ficar restrito por Tailscale.
+- Um domínio com cinco hosts (editor, player, API, upload e mídia), apontando
+  para o servidor. O Caddy obtém os certificados HTTPS automaticamente.
+- Portas públicas: somente 80 e 443.
 - PostgreSQL e containers da aplicação não devem publicar portas no host.
 
-Na Cloudflare, use proxy (nuvem laranja) para `editor`, `play` e `api`. Use
-somente DNS (nuvem cinza) para `upload` e `media`: uploads podem exceder o
-limite do proxy gratuito e vídeo externo não deve ser entregue pelo CDN
-gratuito. A proteção anti-DDoS e o tráfego ilimitado da VPS continuam sendo
-necessários para esses dois hosts.
+### Opcional: Cloudflare
+
+Se o DNS estiver na Cloudflare, dá para usar o proxy (nuvem laranja) em
+`editor`, `play` e `api`. Deixe `upload` e `media` só com DNS (nuvem cinza):
+uploads podem exceder o limite do proxy gratuito, e vídeo não deve ser entregue
+pelo CDN gratuito. Nesses dois hosts, a proteção contra DDoS e a franquia de
+tráfego ficam por conta do servidor.
 
 ## Preparação
 
@@ -43,32 +47,46 @@ docker compose --env-file .env.production -f docker-compose.prod.yml ps
 ```
 
 O primeiro usuário administrador é criado com `ADMIN_EMAIL` e
-`ADMIN_PASSWORD`. Depois do login, ele pode gerar links de convite. Convites
-são de uso único e expiram; não existe cadastro público.
+`ADMIN_PASSWORD`. Depois do login, ele pode gerar links de convite. Cada
+convite serve para criar uma única conta e vale até o primeiro acesso, a menos
+que um prazo seja definido ao criá-lo; não existe cadastro público.
 
-Para uma instalação que já possua banco, aplique a migração antes de trocar a
-versão da API:
+## Migrations
+
+Numa instalação nova, o banco é criado por `docker/init.sql`, que já tem o
+esquema atual: nenhuma migration é necessária.
+
+Numa instalação que já possua banco, aplique as migrations de
+`docker/migrations/` que ainda não foram aplicadas, em ordem, antes de trocar a
+versão da API. Reiniciar a API não atualiza o esquema.
+
+| Migration | O que muda |
+|---|---|
+| `001_add_project_sharing.sql` | Visibilidade e link de compartilhamento dos projetos |
+| `002_multiuser_auth.sql` | Usuários, convites, sessões de login e dono de cada projeto e vídeo |
+| `003_public_by_default.sql` | Projetos passam a ser públicos por padrão |
+| `004_invites_until_first_access.sql` | Convites sem prazo, válidos até o primeiro acesso |
+
+Cada uma é aplicada assim (troque o nome do arquivo):
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml \
   exec -T postgres psql -U ine_user -d ine_database \
-  < docker/migrations/002_multiuser_auth.sql
-
-docker compose --env-file .env.production -f docker-compose.prod.yml   exec -T postgres psql -U ine_user -d ine_database   < docker/migrations/003_public_by_default.sql
-
-docker compose --env-file .env.production -f docker-compose.prod.yml \
-  exec -T postgres psql -U ine_user -d ine_database \
-  < docker/migrations/004_invites_until_first_access.sql
+  < docker/migrations/001_add_project_sharing.sql
 ```
 
-A API também cria as estruturas ausentes ao iniciar, mas manter a migração
-explícita facilita auditoria e recuperação.
+Ao iniciar, a API cria as tabelas de autenticação que estiverem faltando, mas
+não as demais alterações, como visibilidade e link de compartilhamento.
+Manter as migrations explícitas também facilita auditoria e recuperação.
 
 ## Firewall
 
 Permita entrada TCP 80/443 e UDP 443. Não publique 5432, 3000, 3001, 5173 ou
-8080. Instale Tailscale na VPS e use-o para SSH; após validar o acesso privado,
-bloqueie a porta 22 na interface pública.
+8080.
+
+Proteja o SSH: use só autenticação por chave e, se possível, restrinja a porta
+22 a endereços conhecidos. Uma opção é acessar o servidor por uma VPN privada,
+como o Tailscale, e então bloquear a porta 22 na interface pública.
 
 ## Backups
 
