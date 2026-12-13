@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --parallel run dev",
-    "dev:editor": "pnpm --filter @ine/editor dev",
+    "dev:editor": "pnpm --filter editor dev",
     "dev:api": "pnpm --filter @ine/api dev",
-    "dev:player": "pnpm --filter @ine/player dev",
+    "dev:player": "pnpm --filter player dev",
     "build": "pnpm -r build",
     "clean": "pnpm -r exec rm -rf dist node_modules"
   },

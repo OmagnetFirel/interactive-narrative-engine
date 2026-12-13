@@ -1,795 +1,221 @@
-# 🎬 Arquitetura do Interactive Narrative Engine
+# Arquitetura do BranchPlay
 
-## 📋 Índice
-1. [Visão Geral](#visão-geral)
-2. [Arquitetura de Componentes](#arquitetura-de-componentes)
-3. [Fluxo de Processamento de Vídeo](#fluxo-de-processamento-de-vídeo)
-4. [Tecnologia HLS (HTTP Live Streaming)](#tecnologia-hls)
-5. [FFmpeg no Servidor](#ffmpeg-no-servidor)
-6. [Estrutura de Dados](#estrutura-de-dados)
-7. [Fluxos de Uso](#fluxos-de-uso)
+Este documento descreve como o BranchPlay está organizado e como funcionam os quatro fluxos principais: autoria, processamento de vídeo, reprodução e persistência. Para instalar e rodar, veja o [README](README.md); para produção, o [DEPLOY.md](DEPLOY.md).
 
----
+## Índice
 
-## 🎯 Visão Geral
-
-O **Interactive Narrative Engine** é um sistema completo para criação e reprodução de narrativas interativas baseadas em vídeo. O projeto utiliza uma arquitetura **monorepo** com 4 pacotes principais:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                   INTERACTIVE NARRATIVE ENGINE               │
-├─────────────────────────────────────────────────────────────┤
-│                                                              │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │  EDITOR  │  │   API    │  │  PLAYER  │  │  SHARED  │   │
-│  │ (React)  │  │ (Express)│  │(Vanilla) │  │  (Types) │   │
-│  │  :5173   │  │  :3001   │  │  :5174   │  │          │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
-│       │             │              │              │         │
-│       └─────────────┴──────────────┴──────────────┘         │
-│                          │                                   │
-│                    TypeScript                               │
-└─────────────────────────────────────────────────────────────┘
-```
+1. [Visão geral](#visão-geral)
+2. [Modelo de dados](#modelo-de-dados)
+3. [Fluxo de autoria](#fluxo-de-autoria)
+4. [Fluxo de processamento de vídeo](#fluxo-de-processamento-de-vídeo)
+5. [Fluxo de reprodução](#fluxo-de-reprodução)
+6. [Persistência e implantação](#persistência-e-implantação)
+7. [Autenticação e limites](#autenticação-e-limites)
+8. [Referência da API](#referência-da-api)
 
 ---
 
-## 🏗️ Arquitetura de Componentes
+## Visão geral
 
-### 1. **Editor (packages/editor)** 
-**Frontend React + ReactFlow + Vite**
+O BranchPlay é um monorepo com quatro pacotes que compartilham o mesmo modelo de grafo:
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                    EDITOR UI                        │
-├─────────────────────────────────────────────────────┤
-│                                                     │
-│  ┌──────────────┐  ┌───────────────────────────┐  │
-│  │   Toolbar    │  │     Canvas (ReactFlow)     │  │
-│  │              │  │                            │  │
-│  │ - New Node   │  │  ┌──────┐    ┌──────┐    │  │
-│  │ - Save       │  │  │Video │───▶│Choice│    │  │
-│  │ - Validate   │  │  │ Node │    │ Node │    │  │
-│  │ - Upload     │  │  └──────┘    └──────┘    │  │
-│  └──────────────┘  │       │          │        │  │
-│                    │       ▼          ▼        │  │
-│  ┌──────────────┐  │  ┌──────┐    ┌──────┐   │  │
-│  │ Properties   │  │  │Video │    │ End  │    │  │
-│  │   Panel      │  │  │ Node │    │ Node │    │  │
-│  │              │  │  └──────┘    └──────┘    │  │
-│  │ - Node Data  │  │                           │  │
-│  │ - Video URL  │  └───────────────────────────┘  │
-│  │ - Choices    │                                 │
-│  └──────────────┘  ┌───────────────────────────┐  │
-│                    │   VideoUpload Component    │  │
-│  ┌──────────────┐  │                           │  │
-│  │ Validation   │  │  1. Select File           │  │
-│  │   Panel      │  │  2. Upload (Progress)     │  │
-│  │              │  │  3. Process HLS           │  │
-│  │ - Errors     │  │  4. Get URL               │  │
-│  │ - Warnings   │  └───────────────────────────┘  │
-│  └──────────────┘                                 │
-└─────────────────────────────────────────────────────┘
-           │
-           │ HTTP REST API
-           ▼
-    ┌──────────────┐
-    │   API :3001  │
-    └──────────────┘
+            professor                                 aluno
+                │                                       │
+        ┌───────▼────────┐                     ┌────────▼────────┐
+        │     editor     │                     │     player      │
+        │ React + React  │                     │ TypeScript +    │
+        │ Flow           │                     │ hls.js          │
+        └───────┬────────┘                     └────────┬────────┘
+                │  projetos, upload                     │  projeto público,
+                │                                       │  sessão HLS
+                └──────────────┐         ┌──────────────┘
+                         ┌─────▼─────────▼─────┐
+                         │         api         │
+                         │ Express + FFmpeg    │
+                         └─────┬─────────┬─────┘
+                               │         │ segmentos HLS
+                    ┌──────────▼──┐  ┌───▼──────────────┐
+                    │ PostgreSQL  │  │ volume de mídia  │──► Nginx ──► player
+                    └─────────────┘  └──────────────────┘
+
+        shared: tipos do grafo, papéis das cenas e validação (usado pelos três)
 ```
 
-**Componentes Principais:**
-- **Canvas**: Baseado em ReactFlow para edição visual do grafo
-- **Nodes**: VideoNode, ChoiceNode, EndNode
-- **VideoUpload**: Componente de upload com progresso
-- **ValidationPanel**: Valida estrutura do grafo
-- **PropertiesPanel**: Edita dados dos nós
+| Pacote | Responsabilidade |
+|---|---|
+| `editor` | Canvas de autoria, painel de propriedades, upload, validação, tutorial, login, convites e administração. |
+| `api` | Projetos, autenticação, upload e conversão de vídeo com FFmpeg, sessões HLS de reprodução. |
+| `player` | Abre o projeto público, reproduz em HLS, mostra as escolhas e pede à API as cenas seguintes. |
+| `shared` | Tipos (`InteractiveGraph`, `GraphNode`, `GraphEdge`), `getSceneRoles` e `validateGraph`. |
 
 ---
 
-### 2. **API (packages/api)**
-**Backend Node.js + Express + FFmpeg**
+## Modelo de dados
 
-```
-┌────────────────────────────────────────────────────────────┐
-│                      API SERVER :3001                      │
-├────────────────────────────────────────────────────────────┤
-│                                                            │
-│  📥 UPLOAD ENDPOINTS                                       │
-│  ┌──────────────────────────────────────────────────────┐ │
-│  │ POST /api/videos/upload                              │ │
-│  │  ├─ Multer (receives file)                           │ │
-│  │  ├─ Save to /uploads/temp/{uuid}.mp4                 │ │
-│  │  ├─ Extract metadata (ffprobe)                       │ │
-│  │  └─ Return videoId                                   │ │
-│  └──────────────────────────────────────────────────────┘ │
-│                                                            │
-│  🎬 PROCESSING ENDPOINTS                                   │
-│  ┌──────────────────────────────────────────────────────┐ │
-│  │ POST /api/videos/{videoId}/process                   │ │
-│  │  ├─ Start HLS conversion (async)                     │ │
-│  │  ├─ Return 202 Accepted immediately                  │ │
-│  │  └─ Process in background                            │ │
-│  │                                                       │ │
-│  │ GET /api/videos/{videoId}/status                     │ │
-│  │  └─ Return current status (polling)                  │ │
-│  └──────────────────────────────────────────────────────┘ │
-│                                                            │
-│  📊 PROJECT ENDPOINTS                                      │
-│  ┌──────────────────────────────────────────────────────┐ │
-│  │ GET /api/projects                                    │ │
-│  │ POST /api/projects                                   │ │
-│  │ GET /api/projects/{id}                               │ │
-│  └──────────────────────────────────────────────────────┘ │
-│                                                            │
-│  📁 STATIC FILES                                           │
-│  ┌──────────────────────────────────────────────────────┐ │
-│  │ /hls → serves /uploads/hls/                          │ │
-│  │ /videos → serves /uploads/videos/                    │ │
-│  └──────────────────────────────────────────────────────┘ │
-│                                                            │
-│  🔧 SERVICES                                               │
-│  ┌──────────────────────────────────────────────────────┐ │
-│  │ ffmpegService.ts                                     │ │
-│  │  ├─ getVideoMetadata()                               │ │
-│  │  ├─ convertToHLS()                                   │ │
-│  │  ├─ generateThumbnail()                              │ │
-│  │  └─ processResolution()                              │ │
-│  └──────────────────────────────────────────────────────┘ │
-└────────────────────────────────────────────────────────────┘
-```
+Uma aula é um **grafo direcionado**: as cenas são os nós e as escolhas são as arestas. Há um único tipo de nó, a cena (`type: "video"`), que corresponde a um trecho de vídeo. O texto de cada aresta é o rótulo do botão que o aluno vê.
 
-**Persistência (atende RNF09):**
-
-Os endpoints de projetos e vídeos passam por uma camada de repositório (`packages/api/src/repositories/`) que, quando `DATABASE_URL` está definido, lê e escreve nas tabelas `projects` e `videos` do PostgreSQL (schema em `docker/init.sql`). Quando o banco não está disponível (uso de `pnpm dev` puro, sem Compose), a mesma interface cai automaticamente em um `Map` em memória — útil para iterar localmente, **mas o estado não sobrevive a reinícios da API**.
-
-```typescript
-// packages/api/src/repositories/projectsRepo.ts
-const repo = getProjectsRepository(); // 'postgres' ou 'memory'
-await repo.upsert(graph);             // INSERT ... ON CONFLICT (id) DO UPDATE
-await repo.list();                    // SELECT ... ORDER BY updated_at DESC
-```
-
-Eventos de analítica (`analytics_events`) continuam sendo persistidos em PostgreSQL exclusivamente — não há fallback em memória, e a API responde `503` se o banco estiver indisponível.
-
----
-
-### 3. **Player (packages/player)**
-**Frontend Vanilla TS + HLS.js**
-
-```
-┌─────────────────────────────────────────────────┐
-│              PLAYER UI :5174                    │
-├─────────────────────────────────────────────────┤
-│                                                 │
-│  ┌───────────────────────────────────────────┐ │
-│  │      Project Selector                     │ │
-│  │  [Load Projects] [Select Project ▼]      │ │
-│  └───────────────────────────────────────────┘ │
-│                                                 │
-│  ┌───────────────────────────────────────────┐ │
-│  │                                           │ │
-│  │         <video> HLS Player                │ │
-│  │                                           │ │
-│  │         (HLS.js + native player)          │ │
-│  │                                           │ │
-│  └───────────────────────────────────────────┘ │
-│                                                 │
-│  ┌───────────────────────────────────────────┐ │
-│  │         Choices Container                 │ │
-│  │  [ Choice 1 ]  [ Choice 2 ]  [ Choice 3 ]│ │
-│  └───────────────────────────────────────────┘ │
-│                                                 │
-│  📊 Info Panel                                  │
-└─────────────────────────────────────────────────┘
-```
-
----
-
-### 4. **Shared (packages/shared)**
-**TypeScript Types & Utils**
-
-```typescript
-// Tipos compartilhados entre todos os pacotes
-export interface InteractiveGraph {
-  id: string;
-  name: string;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  metadata: {...}
-}
-
-export interface GraphNode {
-  id: string;
-  type: 'video' | 'choice' | 'end';
-  data: NodeData;
-  position: {x, y};
-}
-```
-
----
-
-## 🎥 Fluxo de Processamento de Vídeo
-
-### **Fluxo Completo: Do Upload ao HLS**
-
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                    UPLOAD & PROCESSING FLOW                      │
-└──────────────────────────────────────────────────────────────────┘
-
-1. UPLOAD (Editor → API)
-   ═══════════════════════
-   
-   Editor                          API
-   ┌──────┐                    ┌─────────┐
-   │ User │ selects video      │ Multer  │
-   │      │ ─────────────────▶ │         │
-   └──────┘                    └─────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────────┐
-                           │ Save to temp/       │
-                           │ {uuid}.mp4          │
-                           └─────────────────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────────┐
-                           │ FFprobe extracts    │
-                           │ metadata:           │
-                           │  - duration         │
-                           │  - resolution       │
-                           │  - bitrate          │
-                           │  - fps              │
-                           └─────────────────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────────┐
-                           │ Return to Editor:   │
-                           │ {                   │
-                           │   videoId,          │
-                           │   metadata          │
-                           │ }                   │
-                           └─────────────────────┘
-
-
-2. PROCESSING REQUEST (Editor → API)
-   ═══════════════════════════════════
-   
-   Editor                          API
-   ┌──────┐                    ┌─────────┐
-   │ User │ clicks "Process"   │ Express │
-   │      │ ─────────────────▶ │ Handler │
-   └──────┘                    └─────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────────┐
-                           │ Set status:         │
-                           │ "processing"        │
-                           └─────────────────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────────┐
-                           │ Return 202 Accepted │
-                           │ (non-blocking)      │
-                           └─────────────────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────────┐
-                           │ Start background    │
-                           │ HLS conversion      │
-                           └─────────────────────┘
-
-
-3. HLS CONVERSION (Background Process)
-   ════════════════════════════════════
-   
-   ┌───────────────────────────────────────────────────────┐
-   │                 convertToHLS()                        │
-   └───────────────────────────────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Create output directory:     │
-          │ /uploads/hls/{videoId}/      │
-          └──────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Analyze video with ffprobe   │
-          │ Determine optimal resolutions│
-          └──────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Original: 1920x1080          │
-          │ Generate resolutions:        │
-          │  ├─ 360p (640x360)           │
-          │  ├─ 480p (854x480)           │
-          │  ├─ 720p (1280x720)          │
-          │  └─ 1080p (1920x1080)        │
-          └──────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Process in PARALLEL:         │
-          │ ┌──────────────────────────┐ │
-          │ │ 360p  │ 480p │ 720p│1080p│ │
-          │ └──────────────────────────┘ │
-          └──────────────────────────────┘
-                        │
-            ┌───────────┼───────────┬───────────┐
-            ▼           ▼           ▼           ▼
-       FFmpeg 1    FFmpeg 2    FFmpeg 3    FFmpeg 4
-       (360p)      (480p)      (720p)      (1080p)
-            │           │           │           │
-            └───────────┴───────────┴───────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Create master playlist       │
-          │ {videoId}.m3u8               │
-          └──────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Generate thumbnail           │
-          │ {videoId}_thumb.jpg          │
-          └──────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Update video status:         │
-          │ "ready"                      │
-          │ hlsUrl: /hls/{id}/{id}.m3u8  │
-          └──────────────────────────────┘
-                        │
-                        ▼
-          ┌──────────────────────────────┐
-          │ Delete temp file             │
-          │ /uploads/temp/{uuid}.mp4     │
-          └──────────────────────────────┘
-
-
-4. STATUS POLLING (Editor → API)
-   ══════════════════════════════
-   
-   Editor                          API
-   ┌──────┐                    ┌─────────┐
-   │      │  GET /status       │         │
-   │      │ ◀────────────────▶ │         │
-   │ Poll │  every 2s          │ Returns │
-   │      │                    │ status  │
-   └──────┘                    └─────────┘
-      │                             │
-      │  status: "processing"       │
-      │ ◀───────────────────────────┘
-      │
-      │  (wait 2s)
-      │
-      │  status: "processing"       
-      │ ◀───────────────────────────
-      │
-      │  (wait 2s)
-      │
-      │  status: "ready"            
-      │  hlsUrl: "/hls/..."
-      │ ◀───────────────────────────
-      │
-      ▼
-   ✅ Done!
-```
-
----
-
-## 📡 Tecnologia HLS (HTTP Live Streaming)
-
-### **O que é HLS?**
-
-HLS (HTTP Live Streaming) é um protocolo de streaming desenvolvido pela Apple que:
-- Divide vídeo em **pequenos segmentos** (.ts files)
-- Usa **playlists** (.m3u8) para indexar segmentos
-- Permite **adaptive bitrate** (troca automática de qualidade)
-- Funciona sobre **HTTP comum** (não precisa de servidor especial)
-
-### **Estrutura HLS Gerada**
-
-```
-/uploads/hls/{videoId}/
-├── {videoId}.m3u8                    ← MASTER PLAYLIST
-├── {videoId}_360p.m3u8               ← Variant Playlist 360p
-├── {videoId}_360p_000.ts             ← Segmento 0 (4s)
-├── {videoId}_360p_001.ts             ← Segmento 1 (4s)
-├── {videoId}_360p_002.ts             ← Segmento 2 (4s)
-├── ...
-├── {videoId}_720p.m3u8               ← Variant Playlist 720p
-├── {videoId}_720p_000.ts
-├── {videoId}_720p_001.ts
-├── ...
-├── {videoId}_1080p.m3u8              ← Variant Playlist 1080p
-├── {videoId}_1080p_000.ts
-├── {videoId}_1080p_001.ts
-└── {videoId}_thumb.jpg               ← Thumbnail
-```
-
-### **Master Playlist (.m3u8)**
-
-```m3u8
-#EXTM3U
-#EXT-X-VERSION:3
-
-#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
-{videoId}_360p.m3u8
-
-#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=854x480
-{videoId}_480p.m3u8
-
-#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720
-{videoId}_720p.m3u8
-
-#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
-{videoId}_1080p.m3u8
-```
-
-### **Variant Playlist (ex: 720p.m3u8)**
-
-```m3u8
-#EXTM3U
-#EXT-X-VERSION:3
-#EXT-X-TARGETDURATION:4
-#EXT-X-MEDIA-SEQUENCE:0
-#EXT-X-PLAYLIST-TYPE:VOD
-
-#EXTINF:4.0,
-{videoId}_720p_000.ts
-#EXTINF:4.0,
-{videoId}_720p_001.ts
-#EXTINF:4.0,
-{videoId}_720p_002.ts
-#EXT-X-ENDLIST
-```
-
-### **Como funciona no Player?**
-
-```javascript
-// Player detecta conexão e resolução
-const hls = new Hls();
-hls.loadSource('/hls/{videoId}/{videoId}.m3u8');
-hls.attachMedia(videoElement);
-
-// HLS.js automaticamente:
-// 1. Lê master playlist
-// 2. Escolhe melhor qualidade baseado em largura de banda
-// 3. Baixa segmentos .ts em sequência
-// 4. Troca qualidade dinamicamente se conexão mudar
-```
-
----
-
-## ⚙️ FFmpeg no Servidor
-
-### **O que o FFmpeg faz?**
-
-O **FFmpeg** é uma ferramenta de linha de comando que converte e processa vídeo/áudio.
-
-### **Processo de Conversão para cada Resolução**
-
-```bash
-ffmpeg \
-  # INPUT
-  -i /uploads/temp/{uuid}.mp4 \
-  
-  # VIDEO ENCODING
-  -c:v libx264 \              # Codec H.264
-  -preset medium \            # Velocidade/qualidade
-  -profile:v main \           # Perfil de compatibilidade
-  -level 4.0 \
-  
-  # RESOLUTION & BITRATE
-  -s 1280x720 \               # Resolução 720p
-  -b:v 2800k \                # Bitrate de vídeo
-  -maxrate 3360k \            # Bitrate máximo (1.2x)
-  -bufsize 5600k \            # Buffer (2x bitrate)
-  
-  # AUDIO ENCODING
-  -c:a aac \                  # Codec AAC
-  -b:a 128k \                 # Bitrate de áudio
-  -ac 2 \                     # Stereo
-  
-  # KEYFRAMES (importante para seek)
-  -g 48 \                     # Keyframe a cada 48 frames
-  -keyint_min 48 \
-  -sc_threshold 0 \
-  
-  # HLS SETTINGS
-  -f hls \                    # Formato HLS
-  -hls_time 4 \               # Segmentos de 4 segundos
-  -hls_playlist_type vod \    # Video On Demand
-  -hls_segment_type mpegts \  # Tipo MPEG-TS
-  -hls_segment_filename /hls/{id}/{id}_720p_%03d.ts \
-  
-  # OUTPUT
-  -y \                        # Overwrite
-  /hls/{id}/{id}_720p.m3u8    # Playlist de saída
-```
-
-### **FFprobe - Extração de Metadados**
-
-```bash
-ffprobe \
-  -v error \
-  -show_entries format=duration,bit_rate:stream=width,height,r_frame_rate \
-  -of json \
-  /uploads/temp/{uuid}.mp4
-```
-
-**Output:**
 ```json
 {
-  "format": {
-    "duration": "120.5",
-    "bit_rate": "5000000"
-  },
-  "streams": [
-    {
-      "codec_type": "video",
-      "width": 1920,
-      "height": 1080,
-      "r_frame_rate": "30000/1001"
-    }
+  "id": "aula-aquecimento",
+  "name": "Aula: aquecimento global",
+  "visibility": "public",
+  "nodes": [
+    { "id": "1", "type": "video", "position": { "x": 250, "y": 0 },
+      "data": { "label": "Introdução", "videoUrl": ".../intro.m3u8",
+                "duration": 10, "choiceBeforeEnd": 7 } },
+    { "id": "2", "type": "video", "position": { "x": 60, "y": 300 },
+      "data": { "label": "Explicação da professora", "videoUrl": ".../explicacao.m3u8",
+                "duration": 10 } },
+    { "id": "3", "type": "video", "position": { "x": 440, "y": 300 },
+      "data": { "label": "Camada de ozônio", "videoUrl": ".../ozonio.m3u8",
+                "duration": 10, "endMessage": "Fim da aula." } }
+  ],
+  "edges": [
+    { "id": "e1-2", "source": "1", "target": "2", "label": "É a Terra esquentando" },
+    { "id": "e1-3", "source": "1", "target": "3", "label": "É o buraco na camada de ozônio" }
   ]
 }
 ```
 
----
+| Campo da cena (`data`) | Significado |
+|---|---|
+| `label` | Nome da cena no editor. |
+| `videoUrl`, `thumbnail`, `duration` | Playlist HLS, miniatura e duração, preenchidas após a conversão. |
+| `choiceBeforeEnd` | Quantos segundos antes do fim as escolhas aparecem (cenas com bifurcação; padrão: 7). |
+| `endMessage` | Mensagem de encerramento (cenas finais). |
 
-## 📊 Estrutura de Dados
+### Papéis das cenas
 
-### **Graph Node (Video)**
+O papel de cada cena é **deduzido do grafo** (`packages/shared/src/utils/graphRoles.ts`), e o autor não precisa marcá-lo:
 
-```typescript
-{
-  id: "node-1",
-  type: "video",
-  data: {
-    label: "Cena de Abertura",
-    title: "Início da Jornada",
-    videoUrl: "/hls/abc123/abc123.m3u8",
-    duration: 45.5,
-    thumbnail: "/hls/abc123/abc123_thumb.jpg",
-    description: "O herói acorda..."
-  },
-  position: { x: 100, y: 100 }
-}
-```
+| Papel | Regra |
+|---|---|
+| Início | Nenhuma ligação de entrada vinda de outra cena. |
+| Bifurcação | Duas ou mais ligações de saída. |
+| Final | Nenhuma ligação de saída para outra cena. |
 
-### **Graph Edge (Connection)**
+Uma ligação de uma cena para ela mesma (loop) é ignorada no cálculo de início e final. Com ela, uma explicação pode ser repetida ("Ainda não entendi") até o aluno seguir adiante.
 
-```typescript
-{
-  id: "edge-1-2",
-  source: "node-1",
-  target: "node-2",
-  label: "Ir para a floresta",
-  data: {
-    condition: undefined,
-    timeout: undefined
-  }
-}
-```
+### Validação
 
-### **Video Status**
+`validateGraph` (`packages/shared/src/utils/graphValidation.ts`) roda no editor durante a montagem e também na API ao salvar:
 
-```typescript
-{
-  videoId: "abc-123",
-  status: "ready" | "processing" | "uploaded" | "error",
-  hlsUrl: "/hls/abc123/abc123.m3u8",
-  thumbnailUrl: "/hls/abc123/abc123_thumb.jpg",
-  metadata: {
-    duration: 120.5,
-    width: 1920,
-    height: 1080,
-    size: 52428800
-  }
-}
-```
+| Gravidade | Códigos |
+|---|---|
+| Impede salvar | `empty_graph`, `no_branch` (aula sem nenhuma bifurcação, que seria um vídeo linear), `invalid_self_loop` (loop na cena inicial ou final). |
+| Erro informativo | `missing_start`, `orphan_node`, `unreachable_node`, `invalid_edge`. |
+| Aviso | `multiple_starts`, `missing_video`, `missing_label`, `no_reachable_end`, `cycle`, `choice_timing`. |
+
+Ciclos entre cenas diferentes são permitidos, porque podem fazer sentido numa aula (voltar para refazer uma escolha), mas geram aviso.
 
 ---
 
-## 🔄 Fluxos de Uso
+## Fluxo de autoria
 
-### **Fluxo 1: Criação de Projeto**
+1. O autor cria cenas no canvas (botão **Adicionar cena**, que posiciona a cena no centro da tela, ou o **+** abaixo de uma cena, que cria uma cena filha já ligada) e liga uma cena à outra arrastando as alças.
+2. No painel de propriedades, nomeia a cena e envia o vídeo. A API guarda uma cópia temporária, lê os metadados com `ffprobe` (duração, resolução, taxa de quadros) e devolve um identificador; a duração da cena é preenchida sem digitação.
+3. O editor pede a conversão e consulta o status até o vídeo ficar pronto; então mostra a miniatura e a prévia do clipe na própria cena.
+4. O texto de cada escolha é editado diretamente sobre a ligação. Nas bifurcações, o autor define `choiceBeforeEnd`; nas cenas finais, a mensagem de encerramento.
+5. O painel de validação acompanha a montagem. O editor avisa sobre alterações não salvas e pede confirmação antes de excluir uma cena.
+6. Ao salvar, o projeto vai para a API como o documento JSON acima. Projetos são **públicos por padrão** e abertos por um link com `shareToken`; o modo privado funciona como rascunho, porque o player só abre projetos públicos.
 
-```
-User (Editor)
-     │
-     ├─ 1. Create new project
-     │   └─ InteractiveGraph with empty nodes[]
-     │
-     ├─ 2. Add Video Node
-     │   ├─ Click "Upload Video"
-     │   ├─ Select file
-     │   ├─ Upload (shows progress)
-     │   ├─ Process HLS (auto-polling)
-     │   └─ Get HLS URL → assign to node.data.videoUrl
-     │
-     ├─ 3. Add Choice Node
-     │   └─ Connect to video node
-     │
-     ├─ 4. Add more Video Nodes
-     │   └─ Connect choices to videos
-     │
-     ├─ 5. Add End Node
-     │   └─ Final choice destination
-     │
-     ├─ 6. Validate Graph
-     │   └─ Check for errors (orphan nodes, no start, etc)
-     │
-     └─ 7. Save Project
-         └─ POST /api/projects → upsert em PostgreSQL (fallback in-memory sem DATABASE_URL)
-```
-
-### **Fluxo 2: Reprodução (Player)**
-
-```
-User (Player)
-     │
-     ├─ 1. Load Projects
-     │   └─ GET /api/projects
-     │
-     ├─ 2. Select Project
-     │   └─ GET /api/projects/{id}
-     │
-     ├─ 3. Start Playback
-     │   ├─ Find start node (type: 'video', first in list)
-     │   ├─ Load HLS stream
-     │   └─ HLS.js starts downloading segments
-     │
-     ├─ 4. Video Plays
-     │   ├─ HLS.js adaptively streams
-     │   └─ User watches
-     │
-     ├─ 5. Video Ends (or reaches choice point)
-     │   ├─ Find outgoing edges
-     │   ├─ Show choice buttons
-     │   └─ Wait for user input
-     │
-     ├─ 6. User Makes Choice
-     │   ├─ Navigate to target node
-     │   ├─ Load new video HLS
-     │   └─ Repeat from step 4
-     │
-     └─ 7. Reach End Node
-         └─ Show ending screen
-```
-
-### **Fluxo 3: Video Processing (Detailed)**
-
-```
-┌────────────────────────────────────────────────┐
-│          VIDEO PROCESSING TIMELINE             │
-└────────────────────────────────────────────────┘
-
-T+0s     Upload starts
-         │
-T+5s     Upload complete (100MB file)
-         │
-T+5s     FFprobe extracts metadata (instant)
-         │
-T+5s     Return videoId to Editor
-         │
-         [User clicks "Process"]
-         │
-T+6s     POST /process → Return 202 Accepted
-         │
-T+6s     Background: Start FFmpeg processes
-         │
-         ┌─────────┬─────────┬─────────┬─────────┐
-         │ 360p    │ 480p    │ 720p    │ 1080p   │
-         │ FFmpeg  │ FFmpeg  │ FFmpeg  │ FFmpeg  │
-         └─────────┴─────────┴─────────┴─────────┘
-         │         │         │         │
-T+30s    ✓ Done    │         │         │
-T+45s              ✓ Done    │         │
-T+70s                        ✓ Done    │
-T+120s                                 ✓ Done
-         │
-T+120s   Create master playlist
-         │
-T+121s   Generate thumbnail
-         │
-T+122s   Set status = "ready"
-         │
-T+122s   Editor polls → receives "ready" + HLS URL
-         │
-         ✅ COMPLETE
-```
+Um tutorial em cinco passos apoia o primeiro uso.
 
 ---
 
-## 🗂️ Estrutura de Arquivos no Servidor
+## Fluxo de processamento de vídeo
 
-```
-/uploads/
-├── temp/                              ← Arquivos temporários
-│   ├── 5ff7376a-...-9a2e69754097.mp4 ← Original (deletado após HLS)
-│   └── abc123-...-def456.mp4
-│
-├── hls/                               ← HLS processado
-│   ├── 0e7eda27-2266-4f40-8b73-bd7de37e6398/
-│   │   ├── 0e7eda27-..._1080p.m3u8   ← Variant playlist
-│   │   ├── 0e7eda27-..._1080p_000.ts ← Segmento 0 (4s)
-│   │   ├── 0e7eda27-..._1080p_001.ts
-│   │   ├── 0e7eda27-..._1080p_002.ts
-│   │   ├── 0e7eda27-..._720p.m3u8
-│   │   ├── 0e7eda27-..._720p_000.ts
-│   │   ├── 0e7eda27-..._360p.m3u8
-│   │   ├── 0e7eda27-..._360p_000.ts
-│   │   ├── 0e7eda27-...m3u8          ← MASTER playlist
-│   │   └── 0e7eda27-..._thumb.jpg    ← Thumbnail
-│   │
-│   └── 5ff7376a-4703-4961-b6d8-9a2e69754097/
-│       └── (same structure)
-│
-└── videos/                            ← (Reserved for future use)
-```
+A conversão acontece na própria API, com FFmpeg, no servidor onde o BranchPlay está instalado (`packages/api/src/services/ffmpegService.ts`). Nenhum arquivo vai para um serviço de vídeo de terceiros.
+
+1. `POST /api/videos/upload` recebe o arquivo (multipart) e lê os metadados.
+2. `POST /api/videos/:videoId/process` responde imediatamente que o pedido foi aceito; a conversão segue em segundo plano.
+3. O editor consulta `GET /api/videos/:videoId/status` até o status ficar `ready`.
+
+A conversão gera, com `libx264`, até quatro variantes HLS (1080p, 720p, 480p e 360p, sem ultrapassar a resolução original; vídeos menores que 360p são ampliados para 360p), uma playlist mestra e uma miniatura. Os parâmetros são **padronizados** para que vídeos de origens diferentes possam ser encadeados na reprodução:
+
+| Parâmetro | Valor |
+|---|---|
+| Vídeo | H.264, 30 fps, GOP fixo, `yuv420p` |
+| Áudio | AAC estéreo, 48 kHz (vídeos sem áudio recebem uma faixa silenciosa) |
+| Segmentos | MPEG-TS de 4 s |
+
+A API converte **um vídeo por vez** (`transcodeLock.ts`): um pedido feito durante outra conversão é recusado, e o editor pode tentar de novo. Ao final, o arquivo temporário é removido. A saída fica em `hls/<videoId>/` no volume de mídia, servido pelo Nginx.
 
 ---
 
-## 🚀 Performance & Otimizações
+## Fluxo de reprodução
 
-### **Processamento Paralelo**
-- Todas as resoluções (360p, 480p, 720p, 1080p) são processadas **simultaneamente**
-- Usa `Promise.all()` para executar FFmpeg em paralelo
-- Reduz tempo total de processamento
+O player (`packages/player`) carrega o projeto por `GET /api/projects/share/:token`, encontra a cena inicial e reproduz em HLS: nativamente onde o navegador suporta, ou com hls.js.
 
-### **Streaming Adaptativo**
-- HLS.js escolhe automaticamente a melhor qualidade
-- Troca de qualidade sem interrupção (seamless)
-- Otimizado para diferentes velocidades de conexão
+### Sessão HLS
 
-### **Segmentação Inteligente**
-- Segmentos de 4 segundos (bom equilíbrio)
-- Permite seek rápido
-- Buffer mínimo necessário
+Para encadear cenas sem recarregar o vídeo, a API mantém uma **sessão de reprodução** (`hlsSessionService.ts`):
 
-### **Keyframes Regulares**
-- Keyframe a cada 48 frames (~1.6s em 30fps)
-- Permite seek preciso
-- Melhor para narrativas interativas
+1. Ao dar play, `POST /api/sessions` cria uma playlist HLS do tipo `EVENT`, com endereço fixo, contendo as cenas até o primeiro ponto de escolha (a cena inicial e as que seguem em linha reta).
+2. Alguns segundos antes do fim da cena (`choiceBeforeEnd`), o player mostra as opções sobre o vídeo. O aluno escolhe com o mouse, com toque ou pelas teclas 1, 2, 3…
+3. A opção escolhida define a ligação e, com ela, a próxima cena. `POST /api/sessions/:id/append` anexa à playlist os segmentos dessa cena (e das que seguem em linha reta), separados por `#EXT-X-DISCONTINUITY`.
+4. O player recarrega a playlist e acrescenta os segmentos ao mesmo buffer: a reprodução continua sem trocar de fonte.
+5. No final, `POST /api/sessions/:id/end` encerra a sessão.
 
----
+O append envia `expectedCount`, o número de vídeos que a sessão deve ter antes dele. Isso o torna idempotente (um append repetido não duplica a cena) e permite que a mesma cena apareça mais de uma vez no percurso, como num loop. Se as contagens não batem, a API responde `409`.
 
-## 🔮 Próximos Passos
+Se a sessão falhar, o player recorre a uma playlist concatenada do percurso (`POST /api/playlists/stitch`).
 
-### **Player Completo**
-- [ ] Implementar engine de navegação do grafo
-- [ ] Sistema de escolhas com timeout
-- [ ] Transições suaves entre vídeos
-- [ ] Analytics de sessão
+### Sem escolha automática
 
-### **Persistência**
-- [x] Banco de dados PostgreSQL (projetos, vídeos e eventos de analítica, via `docker/init.sql` e camada de repositórios)
-- [ ] File storage compatível com S3/MinIO para mídia
-- [ ] Cache de metadados / fila de jobs de transcodificação
+Não há caminho padrão nem escolha por tempo esgotado. Se o aluno não escolher, o vídeo **pausa pouco antes do fim da cena** e uma mensagem pede a decisão (`CHOICE_PAUSE_LEAD_SEC`, em `packages/player/src/core/config.ts`). Se o player escolhesse sozinho, o aluno poderia assistir à aula inteira sem agir, como numa videoaula linear.
 
-### **Features Avançadas**
-- [ ] Pré-loading de próximos vídeos
-- [ ] Gravação de sessões
-- [ ] Estatísticas de caminhos tomados
-- [ ] Editor colaborativo em tempo real
+### Configuração do hls.js
+
+Como a playlist da sessão é `EVENT` (sem `#EXT-X-ENDLIST`), o hls.js a trata como transmissão ao vivo. Por isso a configuração do modo de sessão (`HLS_STITCHED_CONFIG`) usa `liveMaxLatencyDurationCount: Infinity`: com um limite finito, o hls.js pularia para perto do fim de cenas longas para "alcançar o ao vivo".
+
+### Celular
+
+Em telas de toque, um toque mostra ou esconde os controles, os menus de qualidade e velocidade abrem como painéis inferiores, e as escolhas ficam abaixo do vídeo quando há espaço. No iPhone, onde a tela cheia de elementos é limitada, o player usa uma tela cheia simulada.
 
 ---
 
-## 📚 Referências Técnicas
+## Persistência e implantação
 
-- **HLS Specification**: [RFC 8216](https://tools.ietf.org/html/rfc8216)
-- **FFmpeg Documentation**: [ffmpeg.org/documentation.html](https://ffmpeg.org/documentation.html)
-- **HLS.js**: [github.com/video-dev/hls.js](https://github.com/video-dev/hls.js)
-- **ReactFlow**: [reactflow.dev](https://reactflow.dev)
+| Dado | Onde fica |
+|---|---|
+| Projetos (grafo em JSON) | PostgreSQL, tabela `projects` (`graph` em `jsonb`) |
+| Registros de vídeo | PostgreSQL, tabela `videos` |
+| Usuários, convites e sessões de login | PostgreSQL |
+| Segmentos HLS e miniaturas | Volume de arquivos, servido pelo Nginx |
+
+Sem `DATABASE_URL`, a API usa armazenamento em memória, útil só para desenvolvimento: os projetos se perdem ao reiniciar.
+
+A implantação de referência é o Docker Compose: PostgreSQL, API com FFmpeg, editor, player e Nginx para a mídia; em produção (`docker-compose.prod.yml`), um Caddy faz o HTTPS. O esquema inicial está em `docker/init.sql` e as alterações em `docker/migrations/`, aplicadas manualmente na ordem (ver [DEPLOY.md](DEPLOY.md)).
 
 ---
 
-**Última atualização**: Janeiro 2026  
-**Versão do Documento**: 1.0
+## Autenticação e limites
+
+- O editor é restrito a **autores convidados**. O primeiro administrador é criado na subida da API a partir de `ADMIN_EMAIL` e `ADMIN_PASSWORD`; ele convida outros autores. Um convite vale até o primeiro acesso (ou pelo prazo definido ao criá-lo).
+- Senhas com Argon2. O login devolve um token de acesso de 15 minutos e um token de renovação de 30 dias, em cookie `httpOnly`, que é rotacionado a cada uso.
+- Cada autor vê e edita só os próprios projetos. O administrador acessa todos e tem uma página de usuários com os projetos de cada um e os links públicos.
+- O aluno não precisa de conta: o player só abre projetos públicos, e a sessão de reprodução só aceita vídeos que pertencem ao projeto do link.
+- Cotas por instalação e por autor (`MAX_AUTHORS`, `MAX_PROJECTS_PER_USER`, `MAX_UPLOAD_BYTES_PER_USER`) e limites de requisições (`RATE_LIMIT_*`).
+
+---
+
+## Referência da API
+
+| Método | Rota | Uso |
+|---|---|---|
+| GET | `/health` | Estado da API e do banco |
+| POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout` | Sessão do autor |
+| GET | `/api/auth/me` | Autor logado |
+| POST | `/api/auth/invites` | Criar convite (admin) |
+| GET / POST | `/api/auth/invites/:token`, `/api/auth/invites/:token/accept` | Consultar e aceitar convite |
+| GET | `/api/admin/users` | Usuários e os seus projetos (admin) |
+| GET / POST | `/api/projects`, `/api/projects/:id` | Listar, abrir e salvar projetos do autor |
+| GET | `/api/projects/share/:token` | Projeto público, usado pelo player |
+| GET | `/api/videos` | Vídeos do autor |
+| POST | `/api/videos/upload`, `/api/videos/:videoId/process` | Enviar e converter vídeo |
+| GET | `/api/videos/:videoId/status` | Andamento da conversão |
+| POST | `/api/videos/check-compatibility`, `/api/videos/:videoId/retranscode`, `/api/videos/retranscode-all` | Verificar e refazer a conversão de vídeos antigos |
+| POST | `/api/sessions`, `/api/sessions/:id/append`, `/api/sessions/:id/end` | Sessão HLS de reprodução |
+| POST | `/api/playlists/stitch` | Playlist concatenada (alternativa à sessão) |

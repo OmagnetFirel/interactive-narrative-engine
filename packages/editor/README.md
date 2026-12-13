@@ -1,73 +1,29 @@
-# React + TypeScript + Vite
+# BranchPlay · editor
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Interface de autoria do BranchPlay: o professor monta a aula como um grafo de cenas ligadas por escolhas, envia o vídeo de cada cena e salva o projeto.
 
-Currently, two official plugins are available:
+Feito com React 19, React Flow (`@xyflow/react`), Tailwind CSS e Vite.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Comandos
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+pnpm --filter editor dev       # http://localhost:3000
+pnpm --filter editor build
+pnpm --filter editor lint
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Precisa do pacote `@ine/shared` compilado (`pnpm --filter @ine/shared build`) e da API rodando. Os endereços da API, do player e da mídia vêm de `VITE_API_URL`, `VITE_PLAYER_URL`, `VITE_MEDIA_URL` e `VITE_UPLOAD_API_URL`; em desenvolvimento, os padrões apontam para `localhost`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Onde está cada coisa
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Pasta | Conteúdo |
+|---|---|
+| `src/EditorWorkspace.tsx` | Canvas, criação e ligação de cenas, salvamento |
+| `src/components/Nodes`, `src/components/Edges` | Cena e escolha (ligação com o texto editável) |
+| `src/components/PropertiesPanel`, `VideoUpload`, `VideoPreview` | Propriedades da cena e envio do vídeo |
+| `src/components/ValidationPanel` | Erros e avisos do grafo |
+| `src/components/Tutorial` | Tutorial de primeiro uso |
+| `src/pages` | Login, convite, lista de projetos e administração de usuários |
+| `src/auth`, `src/services` | Sessão do autor e chamadas à API |
+
+Visão geral do projeto: [README](../../README.md) · Arquitetura: [ARQUITETURA.md](../../ARQUITETURA.md)
