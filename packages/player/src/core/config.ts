@@ -83,9 +83,11 @@ export const HLS_STITCHED_CONFIG = {
     fragLoadingRetryDelay: 500, // ✅ REDUZIDO para retry mais rápido
     manifestLoadingTimeOut: 15000,
 
-    // ✅ CRÍTICO: Lidar com pequenos gaps automaticamente
+    // A sessão é uma playlist EVENT (sem ENDLIST), que o hls.js trata como "ao vivo".
+    // Sem limite de latência: com um limite finito, o hls.js pulava para perto do fim
+    // de cenas longas (synchronizeToLiveEdge) e o aluno só via os últimos segundos.
     liveSyncDurationCount: 3,
-    liveMaxLatencyDurationCount: 10,
+    liveMaxLatencyDurationCount: Infinity,
 };
 
 export const DEFAULT_CHOICE_BEFORE_END = 7;
