@@ -25,16 +25,21 @@ function updateVideoBottom(): void {
         return;
     }
 
-    // O vídeo usa object-fit: contain, centralizado no wrapper
+    // O vídeo usa object-fit: contain. Por padrão fica centralizado no wrapper;
+    // no celular em pé, sobe para logo abaixo do cabeçalho, para sobrar mais
+    // espaço para as escolhas embaixo.
     const renderedHeight = Math.min(height, width * (vh / vw));
-    const videoBottom = (height + renderedHeight) / 2;
+    const centeredTop = (height - renderedHeight) / 2;
+    const headerBottom = dom.playerHeader.getBoundingClientRect().bottom - wrapper.getBoundingClientRect().top;
+    const videoTop = portraitTouch.matches ? Math.min(centeredTop, Math.max(0, headerBottom)) : centeredTop;
+    const videoBottom = videoTop + renderedHeight;
+    wrapper.style.setProperty('--video-top', `${Math.round(videoTop)}px`);
     wrapper.style.setProperty('--video-bottom', `${Math.round(videoBottom)}px`);
 
     const roomBelow = height - videoBottom;
-    wrapper.classList.toggle(
-        'choices-below',
-        portraitTouch.matches && roomBelow >= MIN_SPACE_BELOW_FOR_CHOICES
-    );
+    const below = portraitTouch.matches && roomBelow >= MIN_SPACE_BELOW_FOR_CHOICES;
+    wrapper.classList.toggle('choices-below', below);
+    wrapper.classList.toggle('video-top', below && videoTop < centeredTop);
 }
 
 function hideRotateHint(): void {
