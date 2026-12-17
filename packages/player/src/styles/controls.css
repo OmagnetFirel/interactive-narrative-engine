@@ -1,0 +1,324 @@
+/* =====================================================================
+   Controles: barra de progresso, play/pausa, volume, qualidade, velocidade
+   ===================================================================== */
+#custom-controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(
+    to top,
+    rgba(58, 36, 24, 0.94) 0%,
+    rgba(58, 36, 24, 0.72) 48%,
+    transparent 100%
+  );
+  padding: 60px 24px 16px;
+  /* áreas seguras (barra de gestos, recorte da câmera) */
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
+  z-index: 50; /* abaixo das escolhas (100) */
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+#video-wrapper:hover #custom-controls,
+#custom-controls.always-visible {
+  opacity: 1;
+  pointer-events: all;
+}
+
+#progress-container {
+  margin-bottom: 12px;
+}
+
+/* Barra de progresso — estilo live (somente leitura) */
+#progress-bar {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  pointer-events: none;
+  cursor: default;
+  transition: height 0.2s;
+}
+
+#custom-controls:hover #progress-bar,
+#custom-controls.always-visible #progress-bar {
+  height: 5px;
+}
+
+#progress-available {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 0%;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+#progress-filled {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: var(--progress);
+  border-radius: 2px;
+  width: 0%;
+  pointer-events: none;
+}
+
+#progress-handle {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.85);
+  width: 12px;
+  height: 12px;
+  background: var(--progress);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  left: 0%;
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+
+#custom-controls:hover #progress-handle,
+#custom-controls.always-visible #progress-handle {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+#time-display {
+  display: flex;
+  gap: 6px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  font-family: "Netflix Sans", "Helvetica Neue", monospace;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#separator {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+#controls-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.control-btn {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 28px;
+  cursor: pointer;
+  padding: 8px;
+  opacity: 0.9;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+.control-btn:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.control-btn svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+  fill: currentColor;
+}
+
+/* Botões com ícone + rótulo (qualidade / velocidade) */
+.control-btn.ctrl-with-label {
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.control-btn.ctrl-with-label .ctrl-label {
+  font-size: 13px;
+  letter-spacing: 0.2px;
+  line-height: 1;
+}
+
+.control-btn.ctrl-with-label:hover {
+  transform: scale(1.04);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#play-pause-btn {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  color: #ffffff;
+  background: var(--primary);
+  box-shadow: 0 6px 16px rgba(58, 36, 24, 0.35);
+  opacity: 1;
+  filter: none;
+}
+
+#play-pause-btn svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+  fill: currentColor;
+}
+
+/* Compensa o "peso" visual do triângulo de play, centralizando-o melhor */
+#play-pause-btn.is-paused svg {
+  margin-left: 3px;
+}
+
+#play-pause-btn:hover {
+  opacity: 1;
+  transform: scale(1.06);
+  background: var(--primary-hover);
+  color: #3a2418;
+  box-shadow: 0 8px 18px rgba(58, 36, 24, 0.4);
+  filter: none;
+}
+
+#play-pause-btn:active {
+  transform: scale(0.96);
+}
+
+#volume-slider {
+  width: 100px;
+  height: 4px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 2px;
+  outline: none;
+  transition: background 0.2s;
+}
+
+#volume-slider:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+#volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  transition: transform 0.2s;
+}
+
+#volume-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+#volume-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* Qualidade e velocidade: botão + menu que abre para cima */
+.quality-control,
+.speed-control {
+  position: relative;
+}
+
+#quality-btn,
+#speed-btn {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 6px 12px;
+  min-width: 50px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+}
+
+#quality-btn:hover,
+#speed-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.quality-menu,
+.speed-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 8px;
+  background: #3a2418;
+  border: 1px solid rgba(231, 216, 202, 0.22);
+  border-radius: 8px;
+  padding: 8px;
+  min-width: 120px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+.quality-menu.hidden,
+.speed-menu.hidden {
+  display: none;
+}
+
+.quality-option,
+.speed-option {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.quality-option:hover,
+.speed-option:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.quality-option.active,
+.speed-option.active {
+  color: var(--primary-hover);
+  font-weight: 700;
+  background: rgba(184, 115, 51, 0.18);
+}
+
+.quality-option.active::after,
+.speed-option.active::after {
+  content: " ✓";
+  float: right;
+}
+
+@media (max-width: 768px) {
+  #volume-slider {
+    width: 60px;
+  }
+}

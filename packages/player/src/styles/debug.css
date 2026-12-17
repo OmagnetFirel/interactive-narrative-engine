@@ -1,0 +1,49 @@
+/* =====================================================================
+   Painel de depuração (?debug=1)
+   ===================================================================== */
+#debug-panel,
+#debug-panel-dev {
+  position: absolute;
+  top: 16px;
+  padding: 16px;
+  background: rgba(58, 36, 24, 0.92);
+  border-radius: 8px;
+  font-size: 12px;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  z-index: 40;
+  max-width: 300px;
+}
+
+#debug-panel {
+  left: 16px;
+}
+
+.debug-item {
+  margin-bottom: 8px;
+  color: rgba(255, 255, 255, 0.7);
+  line-height: 1.4;
+}
+
+.debug-item strong {
+  color: white;
+  font-weight: 600;
+}
+
+#virtual-time {
+  font-family: monospace;
+  color: var(--primary-hover);
+  font-weight: 700;
+}
+
+/* Oculta o painel em tela cheia */
+#player-container:fullscreen #debug-panel {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  #debug-panel {
+    font-size: 10px;
+    padding: 12px;
+  }
+}

@@ -1,13 +1,13 @@
 import { dom } from './dom-elements';
 
 /**
- * Ajustes de layout para celular em pé (tela de toque, retrato):
- * - mede onde o vídeo termina na tela, para as escolhas aparecerem abaixo
- *   dele (sem cobri-lo) quando há espaço;
+ * Celular em pé (tela de toque, retrato). O layout em si é CSS (vídeo em cima,
+ * escolhas embaixo — ver styles/mobile.css); aqui só:
+ * - marca onde o vídeo está, para o play central e a dica de girar se
+ *   posicionarem em relação a ele;
  * - mostra por alguns segundos a dica "gire o celular para ver maior".
  */
 
-const MIN_SPACE_BELOW_FOR_CHOICES = 170; // px necessários para caber as escolhas
 const ROTATE_HINT_MS = 5000;
 
 const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -16,30 +16,14 @@ let hintShown = false;
 let hintTimeout: number | null = null;
 
 function updateVideoBottom(): void {
-    const wrapper = dom.videoWrapper;
-    const { width, height } = wrapper.getBoundingClientRect();
-    const vw = dom.video.videoWidth;
-    const vh = dom.video.videoHeight;
-    if (!width || !height || !vw || !vh) {
-        wrapper.classList.remove('choices-below');
-        return;
-    }
+    const wrapper = dom.videoWrapper.getBoundingClientRect();
+    const video = dom.video.getBoundingClientRect();
+    if (!wrapper.height || !video.height) return;
 
-    // O vídeo usa object-fit: contain. Por padrão fica centralizado no wrapper;
-    // no celular em pé, sobe para logo abaixo do cabeçalho, para sobrar mais
-    // espaço para as escolhas embaixo.
-    const renderedHeight = Math.min(height, width * (vh / vw));
-    const centeredTop = (height - renderedHeight) / 2;
-    const headerBottom = dom.playerHeader.getBoundingClientRect().bottom - wrapper.getBoundingClientRect().top;
-    const videoTop = portraitTouch.matches ? Math.min(centeredTop, Math.max(0, headerBottom)) : centeredTop;
-    const videoBottom = videoTop + renderedHeight;
-    wrapper.style.setProperty('--video-top', `${Math.round(videoTop)}px`);
-    wrapper.style.setProperty('--video-bottom', `${Math.round(videoBottom)}px`);
-
-    const roomBelow = height - videoBottom;
-    const below = portraitTouch.matches && roomBelow >= MIN_SPACE_BELOW_FOR_CHOICES;
-    wrapper.classList.toggle('choices-below', below);
-    wrapper.classList.toggle('video-top', below && videoTop < centeredTop);
+    const top = video.top - wrapper.top;
+    const bottom = video.bottom - wrapper.top;
+    dom.videoWrapper.style.setProperty('--video-mid', `${Math.round((top + bottom) / 2)}px`);
+    dom.videoWrapper.style.setProperty('--video-bottom', `${Math.round(bottom)}px`);
 }
 
 function hideRotateHint(): void {
@@ -68,5 +52,7 @@ export function setupMobileLayout(): void {
         updateVideoBottom();
         if (!portraitTouch.matches) hideRotateHint();
     });
-    new ResizeObserver(updateVideoBottom).observe(dom.videoWrapper);
+    const observer = new ResizeObserver(updateVideoBottom);
+    observer.observe(dom.videoWrapper);
+    observer.observe(dom.video);
 }

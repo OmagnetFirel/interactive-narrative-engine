@@ -11,6 +11,43 @@ export interface UploadedVideoInfo {
   thumbnailUrl?: string;
 }
 
+/** Abaixo disso (no lado menor do vídeo) a imagem fica borrada em tela cheia. */
+const MIN_RECOMMENDED_RESOLUTION = 480;
+
+interface VideoResolution {
+  width: number;
+  height: number;
+}
+
+/**
+ * Lê a resolução do arquivo no próprio navegador, antes do envio.
+ * Resolve null se o navegador não conseguir abrir o formato (ex.: alguns AVI/MOV).
+ */
+function readVideoResolution(file: File): Promise<VideoResolution | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    const done = (result: VideoResolution | null) => {
+      clearTimeout(timer);
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+      resolve(result);
+    };
+    const timer = setTimeout(() => done(null), 10000);
+    video.preload = 'metadata';
+    video.muted = true;
+    video.onloadedmetadata = () =>
+      done(video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null);
+    video.onerror = () => done(null);
+    video.src = url;
+  });
+}
+
+function isLowResolution(resolution: VideoResolution | null): boolean {
+  return !!resolution && Math.min(resolution.width, resolution.height) < MIN_RECOMMENDED_RESOLUTION;
+}
+
 interface VideoUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -24,7 +61,9 @@ export function VideoUploadModal({ isOpen, onClose, onVideoReady }: VideoUploadM
   const [isUploading, setIsUploading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string>('');
+  const [resolution, setResolution] = useState<VideoResolution | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectedFileRef = useRef<File | null>(null);
 
   if (!isOpen) return null;
 
@@ -48,7 +87,21 @@ export function VideoUploadModal({ isOpen, onClose, onVideoReady }: VideoUploadM
       setError('');
       setUploadProgress(0);
       setProcessingStatus('');
+      setResolution(null);
+      selectedFileRef.current = selectedFile;
+      void readVideoResolution(selectedFile).then((res) => {
+        // ignora o resultado se o autor já trocou de arquivo
+        if (selectedFileRef.current === selectedFile) setResolution(res);
+      });
     }
+    // permite escolher o mesmo arquivo de novo depois de removê-lo
+    event.target.value = '';
+  };
+
+  const removeFile = () => {
+    selectedFileRef.current = null;
+    setFile(null);
+    setResolution(null);
   };
 
   const handleUploadAndProcess = async () => {
@@ -62,6 +115,10 @@ export function VideoUploadModal({ isOpen, onClose, onVideoReady }: VideoUploadM
       const { videoId, metadata } = await uploadVideo(file, (progress) => {
         setUploadProgress(progress.percent);
       });
+      // O servidor lê a resolução de qualquer formato; vale para os que o navegador não abre
+      if (metadata?.width && metadata?.height) {
+        setResolution({ width: metadata.width, height: metadata.height });
+      }
 
       setIsUploading(false);
       setIsProcessing(true);
@@ -108,6 +165,8 @@ export function VideoUploadModal({ isOpen, onClose, onVideoReady }: VideoUploadM
     setIsUploading(false);
     setIsProcessing(false);
     setError('');
+    setResolution(null);
+    selectedFileRef.current = null;
     onClose();
   };
 
@@ -165,17 +224,34 @@ export function VideoUploadModal({ isOpen, onClose, onVideoReady }: VideoUploadM
                   </div>
                   <div className="text-xs text-text-secondary mt-1">
                     {formatFileSize(file.size)} • {file.type}
+                    {resolution && <> • {resolution.width}×{resolution.height}</>}
                   </div>
                 </div>
                 {!isUploading && !isProcessing && (
                   <button
-                    onClick={() => setFile(null)}
+                    onClick={removeFile}
                     className="text-text-secondary hover:text-text ml-2"
                     aria-label="Remover arquivo"
                   >
                     <IconX size={16} stroke={1.75} aria-hidden="true" />
                   </button>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Aviso de resolução baixa (não impede o envio) */}
+          {file && resolution && isLowResolution(resolution) && (
+            <div className="p-3 bg-accent/10 border border-accent/30 rounded-lg text-sm" role="status">
+              <div className="flex items-start gap-2">
+                <IconAlertTriangle size={18} stroke={1.75} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <div className="font-medium text-accent">Resolução baixa ({resolution.width}×{resolution.height})</div>
+                  <div className="text-text-secondary mt-1">
+                    Abaixo de {MIN_RECOMMENDED_RESOLUTION}p a imagem fica borrada em tela cheia. Se tiver uma versão
+                    em resolução maior (720p ou 1080p), prefira enviá-la. Você ainda pode enviar este arquivo.
+                  </div>
+                </div>
               </div>
             </div>
           )}

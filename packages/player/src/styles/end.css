@@ -1,0 +1,84 @@
+/* =====================================================================
+   Tela de fim da aula
+   ===================================================================== */
+#end-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(36, 23, 17, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#end-overlay.hidden {
+  display: none;
+}
+
+.end-container {
+  text-align: center;
+  color: white;
+  max-width: 600px;
+  padding: 40px;
+}
+
+#end-icon {
+  font-size: 100px;
+  margin-bottom: 24px;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+}
+
+#end-icon svg {
+  width: 72px;
+  height: 72px;
+  color: var(--accent);
+}
+
+#end-title {
+  font-size: 48px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+#end-message {
+  font-size: 20px;
+  line-height: 1.5;
+  margin-bottom: 32px;
+  opacity: 0.9;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+#restart-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--primary-deep);
+  color: #ffffff;
+  border: none;
+  padding: 16px 40px;
+  font-size: 18px;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+#restart-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+#restart-button:hover {
+  background: var(--primary);
+  transform: scale(1.03);
+}
+
+@media (max-width: 768px) {
+  #end-title {
+    font-size: 36px;
+  }
+}

@@ -128,7 +128,7 @@ Um tutorial em cinco passos apoia o primeiro uso.
 
 A conversão acontece na própria API, com FFmpeg, no servidor onde o BranchPlay está instalado (`packages/api/src/services/ffmpegService.ts`). Nenhum arquivo vai para um serviço de vídeo de terceiros.
 
-1. `POST /api/videos/upload` recebe o arquivo (multipart) e lê os metadados.
+1. `POST /api/videos/upload` recebe o arquivo (multipart) e lê os metadados. Antes disso, o editor lê a resolução do arquivo no navegador e avisa o autor quando ela fica abaixo de 480p, sem impedir o envio.
 2. `POST /api/videos/:videoId/process` responde imediatamente que o pedido foi aceito; a conversão segue em segundo plano.
 3. O editor consulta `GET /api/videos/:videoId/status` até o status ficar `ready`.
 
@@ -172,7 +172,7 @@ Como a playlist da sessão é `EVENT` (sem `#EXT-X-ENDLIST`), o hls.js a trata c
 
 ### Celular
 
-Em telas de toque, um toque mostra ou esconde os controles, os menus de qualidade e velocidade abrem como painéis inferiores, e as escolhas ficam abaixo do vídeo quando há espaço. No iPhone, onde a tela cheia de elementos é limitada, o player usa uma tela cheia simulada.
+Em telas de toque, um toque mostra ou esconde os controles, os menus de qualidade e velocidade abrem como painéis inferiores, e, com o celular em pé, a tela vira uma grade fixa: vídeo logo abaixo do cabeçalho e escolhas no espaço que sobra, rolando se não couberem. No iPhone, onde a tela cheia de elementos é limitada, o player usa uma tela cheia simulada.
 
 ---
 

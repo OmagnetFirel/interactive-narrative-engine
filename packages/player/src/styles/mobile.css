@@ -1,0 +1,265 @@
+/* =====================================================================
+   CELULAR E TOQUE
+   Fica por último: estas regras ajustam as dos outros arquivos.
+   ===================================================================== */
+
+/* "Tela cheia" por CSS: usada onde a tela cheia nativa não existe (iPhone) */
+#player-container.pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 9999;
+}
+
+body.no-scroll {
+  overflow: hidden;
+}
+
+/* Play/pause central: só aparece em telas de toque, junto com os controles */
+.center-play-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.center-play-btn svg {
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+}
+
+@media (pointer: coarse) {
+  .center-play-btn {
+    display: flex;
+  }
+
+  #video-wrapper.chrome-visible .center-play-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Volume por software não funciona no iPhone; os números 1, 2, 3… só servem com teclado */
+  #volume-slider,
+  .choice-button .choice-key {
+    display: none;
+  }
+
+  /* Áreas de toque maiores */
+  .control-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Sem mouse, o :hover "gruda" depois do toque: controles só pela classe */
+@media (hover: none) {
+  #video-wrapper:hover #custom-controls:not(.always-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Durante a escolha, em toque ou tela baixa, os controles saem da frente */
+@media (pointer: coarse), (max-height: 500px) {
+  #video-wrapper:has(#choices-overlay:not(.hidden)) #custom-controls,
+  #video-wrapper:has(#choices-overlay:not(.hidden)) .center-play-btn {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  #choices-overlay {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Celular deitado: escolhas lado a lado e mais compactas */
+@media (max-height: 500px) and (orientation: landscape) {
+  #choices-overlay {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  }
+
+  #choices-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .choice-button {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 300px;
+    padding: 10px 16px;
+    font-size: 15px;
+  }
+
+  #choices-title.visible {
+    margin-bottom: 8px;
+    padding: 6px 14px;
+    font-size: 14px;
+  }
+}
+
+/* ----- Celular em pé: grade fixa, vídeo em cima e escolhas embaixo -----
+   O vídeo fica logo abaixo do cabeçalho e as escolhas ocupam o espaço que
+   sobra até o fim da tela, rolando se não couberem. Nada fica por cima do
+   vídeo e nenhuma opção sai da tela, seja qual for o aparelho. */
+@media (orientation: portrait) and (pointer: coarse) {
+  #video-wrapper {
+    display: flex;
+    flex-direction: column;
+    padding-top: calc(84px + env(safe-area-inset-top)); /* altura do cabeçalho */
+  }
+
+  #video-player {
+    flex: none;
+    height: auto;
+    max-height: 62%;
+  }
+
+  #choices-overlay {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 16px;
+    padding: 0 20px calc(12px + env(safe-area-inset-bottom));
+    align-items: flex-start;
+  }
+
+  .choices-container {
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  #choices-buttons {
+    gap: 10px;
+  }
+
+  .choice-button {
+    width: 100%;
+    min-width: 0;
+    padding: 12px 18px;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+  }
+
+  #choices-title.visible {
+    margin-bottom: 10px;
+    padding: 8px 16px;
+    font-size: 15px;
+  }
+
+  /* Play/pausa central no meio do vídeo, não da tela */
+  .center-play-btn {
+    top: var(--video-mid, 50%);
+  }
+}
+
+/* Dica "gire o celular" (aparece por alguns segundos no início) */
+.rotate-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--video-bottom, 65%) + 16px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(36, 23, 17, 0.88);
+  border: 1px solid rgba(217, 154, 91, 0.45);
+  color: #faf8f4;
+  font-size: 13px;
+  white-space: nowrap;
+  z-index: 55;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.rotate-hint svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-hint {
+    display: inline-flex;
+  }
+
+  .rotate-hint.visible {
+    opacity: 1;
+  }
+
+  /* A dica ocupa o mesmo lugar das escolhas: some enquanto elas estão na tela */
+  #video-wrapper:has(#choices-overlay:not(.hidden)) .rotate-hint {
+    opacity: 0;
+  }
+}
+
+/* ----- Toque: menus de qualidade e velocidade como folha que sobe de baixo ----- */
+@media (pointer: coarse) {
+  .quality-menu,
+  .speed-menu {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    margin: 0;
+    min-width: 0;
+    max-height: 70dvh;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    z-index: 300;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.55);
+  }
+
+  .quality-option,
+  .speed-option {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  /* Com um menu aberto, os controles não somem sozinhos */
+  #custom-controls:has(.quality-menu:not(.hidden)),
+  #custom-controls:has(.speed-menu:not(.hidden)) {
+    opacity: 1 !important;
+    pointer-events: all !important;
+    z-index: 300; /* acima da dica de girar e do play central */
+  }
+}
+
+/* ----- Telas estreitas: painéis (aviso, carregando, erro) com margem lateral ----- */
+@media (max-width: 600px) {
+  .panel {
+    width: calc(100% - 32px);
+    margin: 16px auto;
+    padding: 28px 22px;
+  }
+
+  .panel h2 {
+    font-size: 24px;
+  }
+}

@@ -1,0 +1,103 @@
+/* =====================================================================
+   Painéis fora do vídeo: carregando, erro e aviso antes de iniciar
+   ===================================================================== */
+.panel {
+  max-width: 500px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 40px;
+  box-shadow: 0 10px 28px rgba(58, 36, 24, 0.08);
+  text-align: center;
+}
+
+.panel h2 {
+  margin-bottom: 24px;
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.landing-text {
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.panel-error h2 {
+  color: var(--danger);
+}
+
+.panel select {
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 20px;
+  cursor: pointer;
+}
+
+.panel select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(184, 115, 51, 0.2);
+}
+
+.panel button {
+  background: var(--primary-deep);
+  color: #ffffff;
+  border: none;
+  padding: 14px 32px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+
+.panel button:hover {
+  background: var(--primary);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(154, 95, 42, 0.28);
+}
+
+/* Aviso antes de iniciar (conteúdo gerado por IA / foco do teste) */
+.panel-notice {
+  max-width: 560px;
+  text-align: left;
+}
+
+.panel-notice h2 {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.panel-notice .notice-icon {
+  font-size: 44px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.panel-notice .notice-icon svg {
+  width: 44px;
+  height: 44px;
+  color: var(--primary);
+}
+
+.panel-notice .landing-text {
+  margin-bottom: 14px;
+}
+
+.panel-notice .landing-text strong {
+  color: var(--text);
+}
+
+.panel-notice #notice-ok-btn {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}

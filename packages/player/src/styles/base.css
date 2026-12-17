@@ -1,0 +1,63 @@
+/* =====================================================================
+   Identidade visual — branco quente, marrom, cobre e vermelho
+   ===================================================================== */
+:root {
+  --bg: #faf8f4;
+  --surface: #ffffff;
+  --surface-hover: #f3ebe3;
+  --ink: #3a2418;
+  --ink-soft: #5a3828;
+  --primary: #b87333;
+  --primary-deep: #9a5f2a;
+  --primary-hover: #d99a5b;
+  --secondary: #5a3828;
+  --accent: #d99a5b;
+  --danger: #d64a45;
+  --text: #241711;
+  --text-secondary: #6e5c4c;
+  --border: #e7d8ca;
+  --progress: #d64a45;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Helvetica Neue", Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  min-height: 100vh;
+  min-height: 100dvh; /* altura real no celular (100vh inclui a barra de endereço) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+}
+
+#app {
+  width: 100%;
+  max-width: 100vw;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
